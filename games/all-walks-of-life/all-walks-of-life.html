@@ -208,6 +208,15 @@
   .sw[aria-pressed="true"] { box-shadow: 0 0 0 5px #2c2a3a; }
   .sw.hs { background: #fff; border-radius: 18px; overflow: hidden; }
   .sw.hs svg { display: block; width: 100%; height: 100%; }
+  .sw.sx { width: 62px; height: 74px; }
+  .sexpick { justify-content: center; gap: 28px; padding: 64px 28px 28px; width: auto; }
+  .sexb {
+    width: min(240px, 40vw); height: min(300px, 50vh); padding: 14px; border-radius: 28px;
+    border: 5px solid #e8dfc8; background: linear-gradient(#cfeaf8, #e9f6dc 72%, #b8dd9c 72.5%);
+  }
+  .sexb:active { transform: scale(0.97); }
+  .sexb svg { display: block; width: 100%; height: 100%; }
+  @media (orientation: portrait) { .sexpick { flex-direction: row; } }
   #bname {
     width: 100%; max-width: 440px; padding: 10px 16px; font: inherit; font-size: 28px; font-weight: 800;
     border: 3px solid #d8cfb8; border-radius: 16px; background: #fff; color: #2c2a3a;
@@ -1766,9 +1775,13 @@ var DIM = {
 function stageOf(age) {
   return age < 3 ? 'baby' : age < 11 ? 'child' : age < 18 ? 'teen' : age < 50 ? 'adult' : age < 64 ? 'older' : 'old';
 }
-function randLook(r) {
+// Every hair style is open to everyone; these are only where a new
+// person starts.
+var SEXSTYLES = { f: ['long', 'bun', 'curly', 'long'], m: ['short', 'buzz', 'curly', 'short'] };
+function randLook(r, sex) {
   r = r || Math.random;
-  return { skin: pick(SKINS, r), hair: pick(HAIRS, r), style: pick(STYLES, r), col: pick(COLS, r) };
+  sex = sex || (r() < 0.5 ? 'f' : 'm');
+  return { sex: sex, skin: pick(SKINS, r), hair: pick(HAIRS, r), style: pick(SEXSTYLES[sex], r), col: pick(COLS, r) };
 }
 function hairFront(style, r, hy, hc) {
   var cap = '<path d="M' + f1(-r - 0.6) + ' ' + f1(hy + 1) + 'C' + f1(-r - 1) + ' ' + f1(hy - r * 1.4) + ' ' + f1(r + 1) + ' ' + f1(hy - r * 1.4) + ' ' + f1(r + 0.6) + ' ' + f1(hy + 1) +
@@ -1817,6 +1830,13 @@ function person(L, st) {
       '<circle cx="' + f1(k * ax) + '" cy="' + (ay + d.arm) + '" r="3.8" fill="' + L.skin + '"/></g>';
   });
   s += '<rect x="' + (-d.w) + '" y="' + d.bt + '" width="' + (2 * d.w) + '" height="' + (d.bb - d.bt + 3) + '" rx="' + f1(d.w * 0.6) + '" fill="' + col + '"/>';
+  var girl = L.sex === 'f' && st !== 'baby';
+  if (girl) {
+    // A dress: the top flares into a skirt over the legs.
+    var y0 = d.bt + (d.bb - d.bt) * 0.5, y1 = d.bb - d.bb * 0.4;
+    s += '<path d="M' + (-d.w) + ' ' + f1(y0) + 'L' + f1(-d.w * 1.38) + ' ' + f1(y1 - 3) + 'Q0 ' + f1(y1 + 5) + ' ' + f1(d.w * 1.38) + ' ' + f1(y1 - 3) + 'L' + d.w + ' ' + f1(y0) + 'Z" fill="' + col + '"/>' +
+      '<path d="M' + f1(-d.w * 1.3) + ' ' + f1(y1 - 4) + 'Q0 ' + f1(y1 + 3) + ' ' + f1(d.w * 1.3) + ' ' + f1(y1 - 4) + '" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/>';
+  }
   if (st === 'older' || st === 'old') {
     s += '<path d="M-4 ' + d.bt + 'L0 ' + (d.bt + 11) + 'L4 ' + d.bt + 'Z" fill="#fff"/><circle cx="0" cy="' + (d.bt + 16) + '" r="1.4" fill="#fff"/><circle cx="0" cy="' + (d.bt + 22) + '" r="1.4" fill="#fff"/>';
   }
@@ -1828,6 +1848,9 @@ function person(L, st) {
     '<circle cx="-4.3" cy="' + (hy + 0.2) + '" r=".8" fill="#fff"/><circle cx="5.7" cy="' + (hy + 0.2) + '" r=".8" fill="#fff"/></g>';
   s += '<ellipse cx="-8.5" cy="' + (hy + 6) + '" rx="3" ry="1.8" fill="#f07c7c" opacity=".4"/><ellipse cx="8.5" cy="' + (hy + 6) + '" rx="3" ry="1.8" fill="#f07c7c" opacity=".4"/>';
   s += '<path d="M-4 ' + (hy + 6.5) + 'Q0 ' + (hy + 10) + ' 4 ' + (hy + 6.5) + '" fill="none" stroke="#7a3b3b" stroke-width="1.6" stroke-linecap="round"/>';
+  if (girl) {
+    s += '<path d="M-6.9 ' + f1(hy) + 'l-2 -1.3M6.9 ' + f1(hy) + 'l2 -1.3" stroke="#2c2a3a" stroke-width="1.2" stroke-linecap="round"/>';
+  }
   if (st !== 'baby' || L.style !== 'long') { s += hairFront(st === 'baby' ? 'buzz' : L.style, r, hy, hc); }
   if (st === 'older' || st === 'old') {
     s += '<g fill="none" stroke="#3b3346" stroke-width="1.3"><circle cx="-5" cy="' + (hy + 1) + '" r="3.8"/><circle cx="5" cy="' + (hy + 1) + '" r="3.8"/><path d="M-1.2 ' + (hy + 0.6) + 'h2.4"/></g>';
@@ -2884,14 +2907,29 @@ function showTitle(mode) {
   st.disabled = !CAST.length;
   st.addEventListener('click', function () { if (!CAST.length) { return; } initAudio(); SFX.fanfare(); startGame(); });
 }
-function openBuilder(idx) {
-  var c = idx >= 0 ? JSON.parse(JSON.stringify(CAST[idx])) : { name: '', look: randLook() };
+// A new person starts with one question, asked with two pictures: a
+// boy or a girl. Then the face, and the name.
+function openBuilder(idx, sex) {
+  var B = $('build');
+  clear(B); B.className = 'open';
+  if (idx < 0 && !sex) {
+    var pc = h('div', 'bcard sexpick', B), skin = pick(SKINS), hair = pick(HAIRS), col = pick(COLS);
+    var px = h('button', 'xb', pc); px.type = 'button'; px.setAttribute('aria-label', 'Close');
+    px.innerHTML = iconSVG('cross');
+    px.addEventListener('click', function () { B.className = ''; clear(B); });
+    [['m', 'Boy'], ['f', 'Girl']].forEach(function (sx) {
+      var b = h('button', 'sexb', pc);
+      b.type = 'button'; b.setAttribute('aria-label', sx[1]);
+      b.innerHTML = figSVG({ sex: sx[0], skin: skin, hair: hair, style: SEXSTYLES[sx[0]][0], col: col }, 'teen');
+      b.addEventListener('click', function () { SFX.pop(); openBuilder(-1, sx[0]); });
+    });
+    return;
+  }
+  var c = idx >= 0 ? JSON.parse(JSON.stringify(CAST[idx])) : { name: '', look: randLook(null, sex) };
   if (idx < 0) {
     var free = COLS.filter(function (k) { return !CAST.some(function (o) { return o.look.col === k; }); });
     if (free.length) { c.look.col = pick(free); }
   }
-  var B = $('build');
-  clear(B); B.className = 'open';
   var card = h('div', 'bcard', B);
   var x = h('button', 'xb', card); x.type = 'button'; x.setAttribute('aria-label', 'Close');
   x.innerHTML = iconSVG('cross');
@@ -2903,24 +2941,26 @@ function openBuilder(idx) {
     ages.innerHTML = ['baby', 'child', 'teen', 'older', 'old'].map(function (s) { return figSVG(c.look, s, 'age'); }).join('');
     rows.forEach(function (fn) { fn(); });
   }
-  function swatches(list, prop, isStyle) {
+  function swatches(list, prop, kind) {
     var r = h('div', 'brow', op), btns = [];
     list.forEach(function (v) {
-      var b = h('button', 'sw' + (isStyle ? ' hs' : ''), r);
+      var b = h('button', 'sw' + (kind ? ' hs' : '') + (kind === 'sex' ? ' sx' : ''), r);
       b.type = 'button';
-      if (!isStyle) { b.style.background = v; }
+      if (!kind) { b.style.background = v; }
       b.addEventListener('click', function () { SFX.pop(); c.look[prop] = v; redraw(); });
       btns.push([b, v]);
     });
     rows.push(function () {
       btns.forEach(function (bv) {
-        bv[0].setAttribute('aria-pressed', c.look[prop] === bv[1] ? 'true' : 'false');
-        if (isStyle) { bv[0].innerHTML = headSVG(Object.assign({}, c.look, { style: bv[1] }), 'adult'); }
+        bv[0].setAttribute('aria-pressed', (c.look[prop] || 'm') === bv[1] ? 'true' : 'false');
+        if (kind === 'style') { bv[0].innerHTML = headSVG(Object.assign({}, c.look, { style: bv[1] }), 'adult'); }
+        if (kind === 'sex') { bv[0].innerHTML = figSVG(Object.assign({}, c.look, { sex: bv[1] }), 'child', ''); }
       });
     });
   }
+  swatches(['m', 'f'], 'sex', 'sex');
   swatches(SKINS, 'skin');
-  swatches(STYLES, 'style', true);
+  swatches(STYLES, 'style', 'style');
   swatches(HAIRS, 'hair');
   swatches(COLS, 'col');
   var inp = h('input', '', op);
