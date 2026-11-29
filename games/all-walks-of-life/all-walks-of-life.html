@@ -1777,11 +1777,14 @@ function stageOf(age) {
 }
 // Every hair style is open to everyone; these are only where a new
 // person starts.
-var SEXSTYLES = { f: ['long', 'bun', 'curly', 'long'], m: ['short', 'buzz', 'curly', 'short'] };
+// New people, partners and children start fair-skinned (the family is
+// white British); the builder still offers every tone.
+var FAIR = SKINS.slice(0, 2);
+var SEXSTYLES ={ f: ['long', 'bun', 'curly', 'long'], m: ['short', 'buzz', 'curly', 'short'] };
 function randLook(r, sex) {
   r = r || Math.random;
   sex = sex || (r() < 0.5 ? 'f' : 'm');
-  return { sex: sex, skin: pick(SKINS, r), hair: pick(HAIRS, r), style: pick(SEXSTYLES[sex], r), col: pick(COLS, r) };
+  return { sex: sex, skin: pick(FAIR, r), hair: pick(HAIRS, r), style: pick(SEXSTYLES[sex], r), col: pick(COLS, r) };
 }
 function hairFront(style, r, hy, hc) {
   var cap = '<path d="M' + f1(-r - 0.6) + ' ' + f1(hy + 1) + 'C' + f1(-r - 1) + ' ' + f1(hy - r * 1.4) + ' ' + f1(r + 1) + ' ' + f1(hy - r * 1.4) + ' ' + f1(r + 0.6) + ' ' + f1(hy + 1) +
@@ -2616,7 +2619,7 @@ function offerJobs(p, route, not, done) {
 function addKids(p, n, adopt) {
   for (var i = 0; i < n; i++) {
     var L = randLook();
-    L.skin = pick([p.look.skin, (p.partner || p.look).skin, L.skin]);
+    L.skin = pick([p.look.skin, (p.partner || p.look).skin]);
     L.hair = pick([p.look.hair, (p.partner || p.look).hair, L.hair]);
     p.kids.push({ look: L, born: adopt ? p.age - 4 : p.age + i * 2 });
   }
@@ -2913,7 +2916,7 @@ function openBuilder(idx, sex) {
   var B = $('build');
   clear(B); B.className = 'open';
   if (idx < 0 && !sex) {
-    var pc = h('div', 'bcard sexpick', B), skin = pick(SKINS), hair = pick(HAIRS), col = pick(COLS);
+    var pc = h('div', 'bcard sexpick', B), skin = pick(FAIR), hair = pick(HAIRS), col = pick(COLS);
     var px = h('button', 'xb', pc); px.type = 'button'; px.setAttribute('aria-label', 'Close');
     px.innerHTML = iconSVG('cross');
     px.addEventListener('click', function () { B.className = ''; clear(B); });
