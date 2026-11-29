@@ -54,7 +54,7 @@
   /* Room above for the full-screen button, which sits top centre. */
   @media (orientation: portrait) { #pal { padding-top: 46px; } }
   #pal svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  #palBody { transform-origin: 100px 160px; transition: transform 0.35s ease; }
+  #palBody { transform-origin: 100px 120px; transition: transform 0.35s ease; }
   #pal.hmm #palBody { transform: rotate(-9deg); }
   #pal.yay #palBody { animation: hop 0.5s ease-out 3; }
   @keyframes hop {
@@ -70,10 +70,17 @@
   #pal.chomp .m-open { display: inline; }
   #pal.yay .cheek { opacity: 0.85; }
   .cheek { opacity: 0.35; transition: opacity 0.3s; }
-  #pal.yay .arm-l { transform: rotate(-120deg); }
-  #pal.yay .arm-r { transform: rotate(120deg); }
-  .arm-l { transform-origin: 52px 112px; transition: transform 0.3s ease; }
-  .arm-r { transform-origin: 148px 112px; transition: transform 0.3s ease; }
+  #pal.yay .arm-l { transform: rotate(65deg); }
+  #pal.yay .arm-r { transform: rotate(-65deg); }
+  .arm-l { transform-origin: 60px 102px; transition: transform 0.3s ease; }
+  .arm-r { transform-origin: 140px 102px; transition: transform 0.3s ease; }
+  /* The other six arms curl and uncurl, gently at rest, quickly in a cheer. */
+  .tent { transform-box: fill-box; transform-origin: 50% 0; animation: curl 3.2s ease-in-out infinite; }
+  .t2, .t5 { animation-delay: -0.8s; }
+  .t3, .t6 { animation-delay: -1.6s; }
+  .t4 { animation-delay: -2.4s; }
+  #pal.yay .tent { animation-duration: 0.5s; }
+  @keyframes curl { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
   .brow { transition: transform 0.3s ease; }
   #pal.hmm .brow-l { transform: translateY(-4px) rotate(-8deg); transform-origin: 76px 58px; }
   #pal.hmm .brow-r { transform: translateY(2px); }
@@ -311,14 +318,31 @@
       </defs>
       <ellipse cx="100" cy="166" rx="56" ry="7" fill="rgba(0,0,0,0.22)"/>
       <g id="palBody">
-        <g class="arm-l"><path d="M54 110 Q30 118 28 136" stroke="#e2557a" stroke-width="13" stroke-linecap="round" fill="none"/></g>
-        <g class="arm-r"><path d="M146 110 Q170 118 172 136" stroke="#e2557a" stroke-width="13" stroke-linecap="round" fill="none"/></g>
-        <path d="M64 30 Q58 6 74 10 Q78 22 80 30 Z" fill="#e2557a"/>
-        <path d="M136 30 Q142 6 126 10 Q122 22 120 30 Z" fill="#e2557a"/>
-        <ellipse cx="100" cy="98" rx="62" ry="68" fill="url(#m24-fur)"/>
-        <ellipse cx="100" cy="122" rx="38" ry="34" fill="#ffd3dc"/>
-        <ellipse cx="76" cy="160" rx="16" ry="8" fill="#c9416a"/>
-        <ellipse cx="124" cy="160" rx="16" ry="8" fill="#c9416a"/>
+        <!-- eight arms: four behind, darker; four in front, the outer two wave -->
+        <g fill="none" stroke="#c9416a" stroke-width="12" stroke-linecap="round">
+          <path class="tent t1" d="M66 112 Q44 128 38 148 Q34 162 46 160"/>
+          <path class="tent t2" d="M134 112 Q156 128 162 148 Q166 162 154 160"/>
+          <path class="tent t3" d="M84 118 Q78 144 66 158 Q58 168 70 168"/>
+          <path class="tent t4" d="M116 118 Q122 144 134 158 Q142 168 130 168"/>
+        </g>
+        <g fill="none" stroke="#e2557a" stroke-width="13" stroke-linecap="round">
+          <g class="arm-l"><path d="M60 102 Q32 110 24 130 Q20 142 32 138"/>
+            <g fill="#ffd3dc" stroke="none"><circle cx="27" cy="128" r="2.6"/><circle cx="33" cy="118" r="2.6"/></g></g>
+          <g class="arm-r"><path d="M140 102 Q168 110 176 130 Q180 142 168 138"/>
+            <g fill="#ffd3dc" stroke="none"><circle cx="173" cy="128" r="2.6"/><circle cx="167" cy="118" r="2.6"/></g></g>
+          <path class="tent t5" d="M90 120 Q94 146 84 162 Q78 172 90 170"/>
+          <path class="tent t6" d="M110 120 Q106 146 116 162 Q122 172 110 170"/>
+        </g>
+        <g fill="#ffd3dc">
+          <circle cx="87" cy="160" r="2.4"/><circle cx="91" cy="150" r="2.4"/>
+          <circle cx="113" cy="160" r="2.4"/><circle cx="109" cy="150" r="2.4"/>
+        </g>
+        <!-- the head -->
+        <ellipse cx="100" cy="114" rx="46" ry="14" fill="#e2557a"/>
+        <ellipse cx="100" cy="66" rx="58" ry="58" fill="url(#m24-fur)"/>
+        <ellipse cx="86" cy="22" rx="8" ry="5" fill="#ffb8c8" opacity="0.8"/>
+        <ellipse cx="112" cy="18" rx="5" ry="3.5" fill="#ffb8c8" opacity="0.8"/>
+        <ellipse cx="128" cy="30" rx="6" ry="4" fill="#ffb8c8" opacity="0.8"/>
         <!-- eyes -->
         <ellipse cx="78" cy="72" rx="15" ry="17" fill="#fff"/>
         <ellipse cx="122" cy="72" rx="15" ry="17" fill="#fff"/>
