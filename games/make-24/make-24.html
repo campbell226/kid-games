@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1f5e6b">
+<title>Make 24</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1f5e6b;
+    overflow: hidden;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  }
+  body {
+    background: radial-gradient(ellipse at 50% 0%, #3d9aa4 0%, #24707c 45%, #1a4f5c 100%);
+  }
+  button {
+    font: inherit; border: 0; padding: 0; margin: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  button:focus { outline: none; }
+
+  #app {
+    position: fixed; inset: 0;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+             max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 24fr) minmax(0, 44fr) auto auto auto;
+    grid-template-areas: "pal" "tiles" "ops" "tools" "level";
+    gap: 1.6vh;
+    justify-items: center; align-items: center;
+  }
+  @media (orientation: landscape) {
+    #app {
+      grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+      grid-template-rows: minmax(0, 1fr) auto auto auto;
+      grid-template-areas: "pal tiles" "pal ops" "level tools" "level .";
+      column-gap: 3vw; row-gap: 2vh;
+    }
+  }
+
+  /* --- the creature --- */
+  #pal { grid-area: pal; width: 100%; height: 100%; min-height: 0; position: relative; }
+  /* Room above for the full-screen button, which sits top centre. */
+  @media (orientation: portrait) { #pal { padding-top: 46px; } }
+  #pal svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  #palBody { transform-origin: 100px 160px; transition: transform 0.35s ease; }
+  #pal.hmm #palBody { transform: rotate(-9deg); }
+  #pal.yay #palBody { animation: hop 0.5s ease-out 3; }
+  @keyframes hop {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    30% { transform: translateY(-16px) scale(0.96, 1.05); }
+    60% { transform: translateY(0) scale(1.06, 0.94); }
+  }
+  .mouth { display: none; }
+  #pal .m-smile { display: inline; }
+  #pal.hmm .m-smile, #pal.yay .m-smile, #pal.chomp .m-smile { display: none; }
+  #pal.hmm .m-hmm { display: inline; }
+  #pal.yay .m-grin { display: inline; }
+  #pal.chomp .m-open { display: inline; }
+  #pal.yay .cheek { opacity: 0.85; }
+  .cheek { opacity: 0.35; transition: opacity 0.3s; }
+  #pal.yay .arm-l { transform: rotate(-120deg); }
+  #pal.yay .arm-r { transform: rotate(120deg); }
+  .arm-l { transform-origin: 52px 112px; transition: transform 0.3s ease; }
+  .arm-r { transform-origin: 148px 112px; transition: transform 0.3s ease; }
+  .brow { transition: transform 0.3s ease; }
+  #pal.hmm .brow-l { transform: translateY(-4px) rotate(-8deg); transform-origin: 76px 58px; }
+  #pal.hmm .brow-r { transform: translateY(2px); }
+  .lids { transform-origin: 100px 72px; transform: scaleY(0); }
+  .blink .lids { transform: scaleY(1); }
+  .spark {
+    position: absolute; width: 22px; height: 22px; pointer-events: none;
+    margin: -11px 0 0 -11px; opacity: 0;
+    animation: spark 0.9s ease-out forwards;
+  }
+  @keyframes spark {
+    0% { opacity: 1; transform: translate(0, 0) scale(0.4) rotate(0); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(160deg); }
+  }
+
+  /* --- the tiles --- */
+  #tiles {
+    grid-area: tiles;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+    gap: min(4vw, 3.4vh);
+    --t: min(34vw, 19vh);
+    width: calc(var(--t) * 2 + min(4vw, 3.4vh));
+    height: calc(var(--t) * 2 + min(4vw, 3.4vh));
+  }
+  @media (orientation: landscape) {
+    #tiles { --t: min(22vw, 25vh); gap: 2.4vh;
+      width: calc(var(--t) * 2 + 2.4vh); height: calc(var(--t) * 2 + 2.4vh); }
+  }
+  .slot { position: relative; width: var(--t); height: var(--t); }
+  .slot::before {
+    content: ''; position: absolute; inset: 8%;
+    border-radius: 26%; border: 3px dashed rgba(255,255,255,0.18);
+  }
+  .tile {
+    position: absolute; inset: 0;
+    border-radius: 24%;
+    background: linear-gradient(#fffaf0, #f3e4c6);
+    box-shadow: 0 0.6vh 0 #c9ad7c, 0 1.2vh 2vh rgba(0,0,0,0.25);
+    color: #23315e;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; line-height: 1;
+    font-size: calc(var(--t) * 0.5);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s;
+    z-index: 1;
+  }
+  .tile.len3 { font-size: calc(var(--t) * 0.38); }
+  .tile.len4 { font-size: calc(var(--t) * 0.3); }
+  .tile.len5 { font-size: calc(var(--t) * 0.24); }
+  .tile.sel {
+    background: linear-gradient(#fff6c8, #ffd96b);
+    box-shadow: 0 0.6vh 0 #d19b2a, 0 0 0 0.7vh #fff3a8, 0 1.6vh 2.6vh rgba(0,0,0,0.3);
+    transform: translateY(-0.8vh) scale(1.05);
+  }
+  .tile.gone { display: none; }
+  .tile.fly { transition: transform 0.34s cubic-bezier(.5,0,.6,1), opacity 0.34s; z-index: 3; }
+  .tile.pop { animation: pop 0.36s ease-out; }
+  @keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .tile.shake { animation: shake 0.4s ease; }
+  @keyframes shake { 20%, 60% { transform: translateX(-6%); } 40%, 80% { transform: translateX(6%); } }
+  .tile.in { animation: dropin 0.45s cubic-bezier(.2,1.4,.5,1) both; }
+  @keyframes dropin { 0% { transform: translateY(-40vh) rotate(-8deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  .tile.out { transition: transform 0.4s ease-in, opacity 0.4s; transform: translateY(60vh) rotate(10deg); opacity: 0; }
+  .tile.hint { animation: hintglow 0.5s ease-in-out 2; }
+  @keyframes hintglow { 50% { box-shadow: 0 0.6vh 0 #c9ad7c, 0 0 0 1vh #b7f3ff, 0 1.2vh 2vh rgba(0,0,0,0.25); } }
+  .tile.win {
+    background: linear-gradient(#fff6c8, #ffc94a);
+    box-shadow: 0 0.6vh 0 #d19b2a, 0 0 0 1vh rgba(255,240,150,0.9), 0 0 6vh rgba(255,230,120,0.8);
+  }
+  .tile .neg { font-size: 0.8em; margin-right: 0.04em; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.62em; }
+  .frac .bar { width: 100%; min-width: 1.1em; height: 0.09em; background: currentColor; border-radius: 1em; margin: 0.08em 0; }
+  .whole { margin-right: 0.08em; }
+  .badge {
+    position: absolute; right: -8%; top: -8%;
+    width: 38%; height: 38%; border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+    color: #fff; font-size: calc(var(--t) * 0.26); font-weight: 900;
+    box-shadow: 0 0.4vh 0 rgba(0,0,0,0.25);
+    z-index: 4; pointer-events: none;
+  }
+  .tile.sel .badge.on { display: flex; animation: pop 0.25s ease-out; }
+
+  /* --- operation buttons --- */
+  #ops { grid-area: ops; display: flex; gap: min(4vw, 2.6vh); }
+  .op {
+    --o: min(19vw, 10.5vh);
+    width: var(--o); height: var(--o); border-radius: 50%;
+    color: #fff; font-size: calc(var(--o) * 0.58); font-weight: 900; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0.6vh 0 rgba(0,0,0,0.28);
+    transition: transform 0.15s ease, box-shadow 0.15s;
+  }
+  @media (orientation: landscape) { .op { --o: min(11vw, 13vh); } }
+  .op svg { width: 52%; height: 52%; }
+  .op.on { transform: translateY(0.5vh) scale(1.08); box-shadow: 0 0.1vh 0 rgba(0,0,0,0.28), 0 0 0 0.7vh #fff3a8; }
+  .op.nudge { animation: nudge 0.35s ease; }
+  @keyframes nudge { 50% { transform: scale(0.88); } }
+  .op-add, .badge.b-add { background: #46a85a; }
+  .op-sub, .badge.b-sub { background: #3a7fd6; }
+  .op-mul, .badge.b-mul { background: #ea7b2c; }
+  .op-div, .badge.b-div { background: #9a5bd1; }
+  .badge svg { width: 60%; height: 60%; }
+
+  /* --- undo, start again, hint, next --- */
+  #tools { grid-area: tools; display: flex; gap: min(5vw, 3vh); }
+  .tool {
+    --b: min(14vw, 7.6vh);
+    width: var(--b); height: var(--b); border-radius: 30%;
+    background: rgba(255,255,255,0.2);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.28);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s, background 0.2s;
+  }
+  @media (orientation: landscape) { .tool { --b: min(8vw, 10vh); } }
+  .tool svg { width: 60%; height: 60%; }
+  .tool:active { transform: scale(0.92); }
+  .tool.call { animation: call 0.9s ease-in-out 3; }
+  @keyframes call { 50% { background: rgba(255,240,150,0.6); transform: scale(1.1); } }
+  .tool[disabled] { opacity: 0.35; }
+
+  /* --- the difficulty slider --- */
+  #level { grid-area: level; width: min(86vw, 60vh); padding: 0 3vh; }
+  @media (orientation: landscape) { #level { width: min(36vw, 60vh); } }
+  .track { position: relative; height: 9vh; max-height: 76px; min-height: 54px; touch-action: none; cursor: pointer; }
+  .rail {
+    position: absolute; left: 0; right: 0; top: 34%; height: 12px; margin-top: -6px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, #7fd36b, #f2d34b, #f39a3b, #e2543f, #b23a8f);
+    box-shadow: inset 0 2px 3px rgba(0,0,0,0.25);
+  }
+  .stop {
+    position: absolute; top: 34%; transform: translate(-50%, -50%);
+    border-radius: 50%; background: #fff; opacity: 0.85;
+    pointer-events: none;
+  }
+  .stop-n {
+    position: absolute; top: 72%; transform: translate(-50%, -50%);
+    color: rgba(255,255,255,0.85); font-weight: 800; font-size: min(3.4vh, 22px);
+    pointer-events: none;
+  }
+  .knob {
+    position: absolute; top: 34%; width: 6vh; height: 6vh; max-width: 50px; max-height: 50px;
+    min-width: 40px; min-height: 40px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fffef4, #f1e1bb);
+    box-shadow: 0 3px 0 #b99a63, 0 4px 10px rgba(0,0,0,0.3);
+    transition: left 0.2s ease;
+    pointer-events: none;
+  }
+  .knob svg { width: 100%; height: 100%; display: block; }
+  .track.drag .knob { transition: none; }
+
+  /* --- the star tally --- */
+  #tally {
+    position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top));
+    display: flex; align-items: center; gap: 6px;
+    color: #fff8d8; font-weight: 800; font-size: 26px;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.2);
+    pointer-events: none;
+  }
+  #tally svg { width: 34px; height: 34px; }
+  #tally.bump svg { animation: pop 0.4s ease-out; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .spark { display: none; }
+  }
+</style>
+</head>
+<body>
+<script>
+// Full screen on the first touch, and a way back if it is off.
+// The same block as Animal Band: a finger's request only counts from
+// pointerup or touchend, and Safari on an iPhone ignores the lot.
+(function () {
+  var el = document.documentElement;
+  var go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!go) { return; }
+  var EVENTS = ['pointerup', 'touchend', 'click', 'mousedown'];
+  var asking = false, done = false, btn = null, i;
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function request() {
+    if (asking || isFull()) { return; }
+    asking = true;
+    try {
+      var p = go.call(el);
+      if (p && p.then) { p.then(function () { asking = false; }, function () { asking = false; }); }
+      else { setTimeout(function () { asking = false; }, 500); }
+    } catch (e) { asking = false; }
+  }
+  function stopAuto() {
+    done = true;
+    for (var k = 0; k < EVENTS.length; k++) { document.removeEventListener(EVENTS[k], autoTry, true); }
+  }
+  function autoTry() {
+    if (done) { return; }
+    if (isFull()) { stopAuto(); sync(); return; }
+    request();
+  }
+  function sync() {
+    var want = !isFull();
+    if (want && !btn && document.body) {
+      btn = document.createElement('button');
+      btn.setAttribute('aria-label', 'Full screen');
+      btn.style.cssText = 'position:fixed;top:5px;left:50%;transform:translateX(-50%);'
+        + 'z-index:30;width:46px;height:46px;padding:0;line-height:0;border:0;'
+        + 'border-radius:14px;background:rgba(255,255,255,0.68);cursor:pointer;'
+        + 'box-shadow:0 1px 5px rgba(0,0,0,0.22);-webkit-tap-highlight-color:transparent;';
+      btn.innerHTML = '<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">'
+        + '<g fill="none" stroke="#1f5e6b" stroke-width="3.4" stroke-linecap="round"'
+        + ' stroke-linejoin="round">'
+        + '<path d="M19 14 H14 V19 M27 14 H32 V19 M19 32 H14 V27 M27 32 H32 V27"/>'
+        + '</g></svg>';
+      btn.addEventListener('click', function (e) { e.stopPropagation(); request(); });
+      document.body.appendChild(btn);
+    }
+    if (btn) { btn.style.display = want ? 'block' : 'none'; }
+  }
+  document.addEventListener('fullscreenchange', function () { if (isFull()) { stopAuto(); } sync(); });
+  document.addEventListener('webkitfullscreenchange', function () { if (isFull()) { stopAuto(); } sync(); });
+  for (i = 0; i < EVENTS.length; i++) { document.addEventListener(EVENTS[i], autoTry, true); }
+  sync();
+})();
+</script>
+
+<div id="app">
+  <div id="pal">
+    <svg viewBox="0 0 200 175" aria-hidden="true">
+      <defs>
+        <radialGradient id="m24-fur" cx="0.42" cy="0.32" r="0.75">
+          <stop offset="0" stop-color="#ff9ab0"/>
+          <stop offset="1" stop-color="#e2557a"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="100" cy="166" rx="56" ry="7" fill="rgba(0,0,0,0.22)"/>
+      <g id="palBody">
+        <g class="arm-l"><path d="M54 110 Q30 118 28 136" stroke="#e2557a" stroke-width="13" stroke-linecap="round" fill="none"/></g>
+        <g class="arm-r"><path d="M146 110 Q170 118 172 136" stroke="#e2557a" stroke-width="13" stroke-linecap="round" fill="none"/></g>
+        <path d="M64 30 Q58 6 74 10 Q78 22 80 30 Z" fill="#e2557a"/>
+        <path d="M136 30 Q142 6 126 10 Q122 22 120 30 Z" fill="#e2557a"/>
+        <ellipse cx="100" cy="98" rx="62" ry="68" fill="url(#m24-fur)"/>
+        <ellipse cx="100" cy="122" rx="38" ry="34" fill="#ffd3dc"/>
+        <ellipse cx="76" cy="160" rx="16" ry="8" fill="#c9416a"/>
+        <ellipse cx="124" cy="160" rx="16" ry="8" fill="#c9416a"/>
+        <!-- eyes -->
+        <ellipse cx="78" cy="72" rx="15" ry="17" fill="#fff"/>
+        <ellipse cx="122" cy="72" rx="15" ry="17" fill="#fff"/>
+        <g id="pupils">
+          <circle cx="78" cy="74" r="7.5" fill="#24203a"/>
+          <circle cx="122" cy="74" r="7.5" fill="#24203a"/>
+          <circle cx="80.5" cy="71" r="2.4" fill="#fff"/>
+          <circle cx="124.5" cy="71" r="2.4" fill="#fff"/>
+        </g>
+        <g class="lids">
+          <ellipse cx="78" cy="72" rx="16" ry="18" fill="#e86788"/>
+          <ellipse cx="122" cy="72" rx="16" ry="18" fill="#e86788"/>
+        </g>
+        <path class="brow brow-l" d="M64 52 Q76 46 88 52" stroke="#9c2f55" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <path class="brow brow-r" d="M112 52 Q124 46 136 52" stroke="#9c2f55" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <ellipse class="cheek" cx="62" cy="96" rx="9" ry="5.5" fill="#ff5d83"/>
+        <ellipse class="cheek" cx="138" cy="96" rx="9" ry="5.5" fill="#ff5d83"/>
+        <!-- mouths -->
+        <path class="mouth m-smile" d="M84 98 Q100 112 116 98" stroke="#6b1d3a" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <path class="mouth m-hmm" d="M90 104 Q98 100 110 104" stroke="#6b1d3a" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <g class="mouth m-grin">
+          <path d="M78 94 Q100 128 122 94 Z" fill="#6b1d3a"/>
+          <path d="M86 98 Q100 112 114 98 Z" fill="#ff8aa6"/>
+          <rect x="94" y="94" width="12" height="7" rx="2" fill="#fff"/>
+        </g>
+        <g class="mouth m-open">
+          <ellipse cx="100" cy="104" rx="17" ry="14" fill="#6b1d3a"/>
+          <ellipse cx="100" cy="111" rx="10" ry="5" fill="#ff8aa6"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div id="tiles"></div>
+
+  <div id="ops">
+    <button class="op op-add" data-op="+" aria-label="add"></button>
+    <button class="op op-sub" data-op="-" aria-label="take away"></button>
+    <button class="op op-mul" data-op="*" aria-label="times"></button>
+    <button class="op op-div" data-op="/" aria-label="divide"></button>
+  </div>
+
+  <div id="tools">
+    <button class="tool" id="undo" aria-label="Undo">
+      <svg viewBox="0 0 40 40"><path d="M14 10 L6 18 L14 26 M7 18 H24 A9 9 0 0 1 24 36 H18" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="tool" id="again" aria-label="Start again">
+      <svg viewBox="0 0 40 40"><path d="M31 21 A11 11 0 1 1 26 11.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round"/><path d="M21 6 L28 11 L22 17" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="tool" id="hint" aria-label="Help">
+      <svg viewBox="0 0 40 40"><path d="M20 5 A11 11 0 0 1 27 24.5 Q25 26.5 25 29 H15 Q15 26.5 13 24.5 A11 11 0 0 1 20 5 Z" fill="#fff6b0" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M15.5 33 H24.5 M17 37 H23" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>
+    </button>
+    <button class="tool" id="next" aria-label="New numbers">
+      <svg viewBox="0 0 40 40"><path d="M8 20 H30 M21 11 L30 20 L21 29" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
+  <div id="level">
+    <div class="track" id="track" role="slider" aria-label="How hard" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1">
+      <div class="rail"></div>
+      <div class="knob" id="knob"></div>
+    </div>
+  </div>
+</div>
+
+<div id="tally" aria-hidden="true">
+  <svg viewBox="0 0 40 40"><path d="M20 3 L25 14.5 L37.5 15.5 L28 23.8 L30.8 36 L20 29.6 L9.2 36 L12 23.8 L2.5 15.5 L15 14.5 Z" fill="#ffd34d" stroke="#e8a823" stroke-width="2" stroke-linejoin="round"/></svg>
+  <span id="tallyN">0</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ------------------------------------------------------------------
+  // The bank. Every set of four numbers from 1 to 13 that can make 24,
+  // one string per level, four characters a puzzle (A-D are 10-13).
+  // Baked by tools/make-24-bank.js, which says how the levels are graded.
+  // ------------------------------------------------------------------
+  var BANK = [
+    '13AA 149A 158A 1599 15AA 167A 1689 169A 1779 1788 178A 1799 1889 22AA 239A 248A 2499 257A ' +
+    '2589 266A 2679 2688 26AA 2778 279A 288A 2899 338A 3399 347A 3489 356A 3579 3588 3669 3678 ' +
+    '3777 37AA 389A 3999 446A 4479 4488 455A 4569 4578 4668 4677 48AA 499A 5559 5568 5577 5667 ' +
+    '59AA 6666 6AAA',
+    '1118 1126 1127 1129 112A 1135 1136 1137 1138 1139 113A 1144 1145 1146 1147 1148 1149 114A ' +
+    '1155 1156 1157 1158 1166 1169 117A 1188 1225 1226 1227 1228 1229 122A 1234 1235 1236 1237 ' +
+    '1238 1239 123A 1244 1245 1246 1247 1248 1249 124A 1255 1256 1257 1258 1259 125A 1266 1267 ' +
+    '1268 126A 1278 1279 1289 128A 1333 1334 1335 1336 1338 1339 133A 1344 1345 1347 1348 1349 ' +
+    '134A 1356 1357 1358 1359 135A 1366 1367 1368 1369 1377 1378 137A 1388 1389 139A 1444 1446 ' +
+    '1447 1448 1449 1455 1457 1458 1459 145A 1466 1467 1468 1469 146A 1477 1478 1479 1488 1489 ' +
+    '14AA 1556 1559 155A 1567 1568 156A 1578 1579 157A 1588 1589 159A 1666 1669 1679 1688 168A ' +
+    '1699 177A 1789 179A 1888 188A 2224 2228 2229 222A 2233 2234 2237 2238 2239 223A 2245 2246 ' +
+    '2247 2248 2249 224A 2255 2256 2258 2259 225A 2267 2268 226A 2277 2278 2288 2289 228A 229A ' +
+    '2333 2335 2336 2337 2339 2344 2345 2346 2347 2348 2349 234A 2355 2356 2357 2358 2359 235A ' +
+    '2366 2368 2369 236A 2377 2378 2379 237A 2388 238A 2399 23AA 2444 2445 2446 2447 2448 2449 ' +
+    '244A 2455 2456 2457 2458 2459 245A 2466 2467 2468 2469 246A 2477 2479 247A 2488 2489 249A ' +
+    '2557 2559 2566 2567 2568 256A 2577 2579 258A 259A 2666 2667 2668 2669 2678 267A 268A 2699 ' +
+    '269A 2788 2789 27AA 2888 2889 289A 28AA 3334 3336 3337 3338 333A 3345 3346 3347 3348 3349 ' +
+    '3356 3359 335A 3367 3369 336A 3378 3379 3389 339A 3444 3445 3446 3447 3448 344A 3455 3456 ' +
+    '3457 3458 3459 345A 3466 3469 346A 3477 3478 3479 348A 3499 34AA 3556 3557 3558 3566 3567 ' +
+    '3569 3578 357A 3589 3599 359A 3666 3667 3668 366A 3677 3679 3689 368A 3699 369A 3778 377A ' +
+    '3788 3789 3799 379A 3888 3899 38AA 399A 4444 4446 4447 4448 4449 4455 4457 4458 445A 4468 ' +
+    '4469 4478 447A 4489 448A 4555 4556 4559 4567 4568 456A 4577 4579 457A 4589 459A 4666 4667 ' +
+    '4669 4678 467A 4688 468A 4699 46AA 4778 4788 4789 479A 4888 4889 488A 489A 5556 5566 5567 ' +
+    '5578 5589 559A 5668 566A 5678 5679 5688 5689 568A 5699 569A 5779 577A 5788 5789 578A 579A ' +
+    '5888 5889 588A 6668 6669 6679 667A 6689 668A 669A 677A 678A 6799 67AA 6888 688A 689A 779A ' +
+    '7889 78AA 888A',
+    '111B 111D 112B 112C 112D 113B 113D 114C 116C 119D 11AC 11AD 11BB 11BC 11BD 11CC 11CD 11DD ' +
+    '122B 122C 122D 123B 123C 123D 124B 124C 124D 125C 125D 126B 126D 127B 127C 128D 129B 129C ' +
+    '129D 12AB 12AC 12AD 12BB 12BC 12BD 12CC 12CD 12DD 133C 134B 134C 134D 135B 135C 135D 136B ' +
+    '136C 136D 137D 138B 138C 138D 139B 139C 139D 13AB 13AC 13BB 13BC 13CD 13DD 144B 144C 145C ' +
+    '145D 146B 146D 147B 147C 147D 148B 148C 148D 149B 149C 149D 14AB 14AC 14CC 155B 155D 156B ' +
+    '156C 156D 157B 157C 157D 158B 158C 158D 159B 159C 159D 166B 166C 166D 167B 167C 168B 168D ' +
+    '169C 16AD 177B 178B 178C 179B 179C 179D 17AC 17AD 188C 189B 189C 189D 18AB 18AC 18AD 18BC ' +
+    '18BD 199C 19AC 19AD 19BB 19BD 19CC 1ABC 1ACD 1BBD 1BCC 1BDD 1CCD 222B 222C 222D 223B 223C ' +
+    '223D 224B 224C 224D 225B 225C 226B 226C 226D 227C 227D 228C 229B 229C 22BD 22CC 233B 233C ' +
+    '233D 234B 234D 235B 235D 236C 236D 237B 237C 237D 238B 238D 239C 239D 23AC 23AD 23BB 23BC ' +
+    '23BD 23CC 23CD 23DD 244C 245B 245C 245D 246B 246C 246D 247B 247C 248C 249D 24AB 24AC 24AD ' +
+    '24BB 24BC 24DD 255B 255C 255D 256B 256D 257B 257D 258B 258D 259B 259C 25AB 25AC 25BC 25CC ' +
+    '25CD 266C 267B 267D 2689 268B 268C 268D 269B 269C 26AB 26AC 26AD 26BD 26CC 277B 277C 278B ' +
+    '278C 278D 279B 279D 27AB 27BC 27CD 288C 288D 289B 289D 28AB 28AC 28AD 28BC 28CC 28CD 299C ' +
+    '29AB 29AC 29AD 29BB 29BD 29CD 2AAC 2AAD 2ABB 2ABC 2ABD 2ACD 2BBC 2BBD 2BCD 2BDD 2CCC 2CDD ' +
+    '333C 334B 334C 334D 335C 335D 336B 336C 336D 337B 337C 338C 338D 339C 339D 33BC 33BD 33CC ' +
+    '33CD 344B 344D 345B 345C 345D 346B 346C 347B 348B 348C 349C 349D 34AD 34BC 34BD 34CC 34CD ' +
+    '355B 356B 356C 356D 357B 357C 358B 358D 359C 359D 35AB 35AC 35AD 35BB 35DD 366C 366D 367C ' +
+    '367D 368C 368D 369B 369C 369D 36AB 36AC 36BC 36BD 36CC 36CD 377D 378B 378C 378D 379B 379C ' +
+    '37AB 37AD 37BC 37CC 37CD 388B 389B 389C 389D 38BB 38CC 38CD 38DD 399B 399C 399D 39AB 39AC ' +
+    '39AD 39BC 39BD 39CD 3AAC 3ABC 3ABD 3BCC 3CCD 444B 444C 445B 445C 445D 446B 446C 446D 447C ' +
+    '448B 448C 448D 449B 449C 44AC 44AD 44BD 44CC 44CD 456D 457B 457C 457D 458B 458C 458D 459D ' +
+    '45AB 45AD 45BB 45BC 45BD 45CC 45CD 466C 468C 468D 469C 469D 46AC 46BB 46CC 46DD 477B 478B ' +
+    '478C 478D 479B 479C 479D 47AB 47AC 47BC 47BD 47CC 47CD 488C 489B 489C 489D 48AB 48AC 48BC ' +
+    '48BD 48CD 499C 49AB 49AD 49BB 49BC 49CC 4AAB 4AAC 4ABD 4ACC 4ACD 4BCD 4CCC 556B 558B 558C ' +
+    '558D 559B 55AB 55BC 55BD 55CC 55CD 566C 567C 567D 569C 569D 56AB 56AD 56BC 56BD 56CC 56CD ' +
+    '579B 579D 57AB 57AC 57AD 57BB 57BD 57DD 588D 589B 589C 589D 58AB 58AC 58BC 58BD 58CC 599B ' +
+    '599C 59AB 59AD 59BD 59CC 59CD 5ACD 5ADD 666B 667C 668B 668C 668D 669B 669C 66AC 66AD 66BD ' +
+    '66CC 677B 678B 679C 67AD 67BB 67BC 67BD 67CC 67CD 688B 688C 689C 689D 68AB 68AC 68AD 68BB ' +
+    '68BD 68CC 68DD 699B 699C 69AB 69AC 69BC 69BD 69CC 69CD 6AAD 6ACC 6BCD 778B 77BC 77BD 77CC ' +
+    '77CD 788B 788C 789D 78AD 78BC 78BD 78CC 78CD 799D 79AB 79AC 79BB 79BC 79DD 7AAB 7AAC 7ABD ' +
+    '7ACC 888C 888D 889B 889D 88AC 88BD 88CC 89AD 89BB 89BC 89BD 89CC 89CD 8AAC 8ABB 8ADD 8BCC ' +
+    '99BC 99BD 99CC 99CD 9AAD 9ABC 9ABD 9ACC 9ACD 9BBB 9BDD 9CCC AABD AACC ABBC ABBD ABCC ABCD ' +
+    'ACCD ACDD BBBD BBCC BBCD BCCC BCCD BCDD BDDD CCCC CCCD CCDD',
+    '111C 1128 1134 113C 1168 1224 1233 1269 126C 1277 127A 1288 1337 133B 136A 1379 138A 1399 ' +
+    '13CC 1445 144A 145B 146C 1566 1569 166A 168C 169D 188B 19BC 1ACC 1BCD 2223 2225 2227 2235 ' +
+    '2236 2244 2257 2266 2269 227A 22AB 2338 233A 234C 2367 2389 238C 2478 248B 249C 24CC 2558 ' +
+    '2569 256C 2578 2588 258C 25AA 25AD 267C 27CC 289C 29AA 2BCC 2CCD 3333 3335 3339 333B 3344 ' +
+    '3355 3357 3366 3368 337D 3449 3468 349B 34AC 3559 3568 358C 35AA 35CC 35CD 367A 3688 36AA ' +
+    '3779 379D 3889 388A 38AB 38BC 39AA 4445 444A 4456 447D 44AA 4557 4558 4566 4588 458A 4599 ' +
+    '45AA 466A 4679 4689 469A 46AB 46BC 46CD 4777 478A 4799 47AA 4899 5555 557A 5588 558A 5599 ' +
+    '55AA 5666 5669 5677 56AA 57AA 57CC 666A 667B 6688 669D 6789 6889 6899 699A 788A 789A 79CC ' +
+    '888B 889C 9BCC ACCC',
+    '1346 137C 1456 1555 155C 15AB 15AC 15AD 15BB 15BC 15CC 1668 16AC 16BC 16BD 16CC 16CD 177C ' +
+    '17CC 17CD 17DD 18CC 1AAC 1BBC 1CCC 1CDD 22AD 22BB 22BC 22CD 22DD 235C 236B 244B 244D 248D ' +
+    '24AA 255A 266B 266D 26BC 26CD 277A 277D 27AC 288B 28BB 28DD 299B 299D 29DD 2AAB 2BBB 2DDD ' +
+    '3377 3388 339B 33AD 344C 346D 347C 348D 355C 357D 35BC 366B 36BB 36DD 377C 37BB 37DD 388C ' +
+    '38AC 39BB 39CC 39DD 3BBC 3CCC 3CDD 4477 44BC 456B 456C 459C 45AC 45DD 467C 47BB 47DD 488B ' +
+    '488D 48BB 48CC 48DD 49AC 4ABC 555C 557B 55AD 55BB 55DD 568C 568D 569B 56AC 56BB 56DD 577B ' +
+    '579C 5AAB 5AAC 5AAD 5ABB 5BCC 666C 66BC 66CD 678C 67AC 689B 68BC 6ABC 6ACD 6BBC 6BCC 6CCC ' +
+    '6CCD 6CDD 777C 77AD 788D 789C 78AB 7ACD 7CCD 88AD 88BC 88CD 899C 89AC 8ACC 8ACD 999C 99AD ' +
+    '9BCD AAAC AAAD AABC AACD ADDD BBBC CDDD'
+  ];
+
+  var CH = '0123456789ABCD';
+  var LEVELS = BANK.map(function (s) {
+    return s.split(' ').map(function (p) {
+      return [CH.indexOf(p[0]), CH.indexOf(p[1]), CH.indexOf(p[2]), CH.indexOf(p[3])];
+    });
+  });
+
+  var reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var reduced = reduceQuery.matches;
+  if (reduceQuery.addEventListener) {
+    reduceQuery.addEventListener('change', function (e) { reduced = e.matches; });
+  }
+  function later(fn, ms) { return setTimeout(fn, reduced ? Math.min(ms, 120) : ms); }
+
+  // ------------------------------------------------------------------
+  // Fractions. Every tile holds n/d in lowest terms, d > 0.
+  // ------------------------------------------------------------------
+  function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
+  function R(n, d) { if (d < 0) { n = -n; d = -d; } var g = gcd(n, d) || 1; return { n: n / g, d: d / g }; }
+  function apply(a, op, b) {
+    if (op === '+') { return R(a.n * b.d + b.n * a.d, a.d * b.d); }
+    if (op === '-') { return R(a.n * b.d - b.n * a.d, a.d * b.d); }
+    if (op === '*') { return R(a.n * b.n, a.d * b.d); }
+    if (b.n === 0) { return null; }
+    return R(a.n * b.d, a.d * b.n);
+  }
+  function is24(v) { return v && v.n === 24 && v.d === 1; }
+
+  // The cheapest way on from here, the same costs the bank was graded by.
+  // Returns the first step [from, op, to] or null if 24 can't be made.
+  var OPCOST = { '+': 1, '-': 1.5, '*': 3, '/': 6 };
+  function bestFrom(items) {
+    if (items.length === 1) { return is24(items[0].v) ? { cost: 0, step: null } : null; }
+    var best = null;
+    for (var i = 0; i < items.length; i++) {
+      for (var j = 0; j < items.length; j++) {
+        if (i === j) { continue; }
+        for (var o = 0; o < 4; o++) {
+          var op = '+-*/'[o];
+          var v = apply(items[i].v, op, items[j].v);
+          if (!v) { continue; }
+          var c = OPCOST[op] + (v.d !== 1 ? 30 : 0) + (v.n < 0 ? 12 : 0) + (v.n === 0 ? 4 : 0);
+          if (best && c >= best.cost) { continue; }
+          var rest = [];
+          for (var k = 0; k < items.length; k++) { if (k !== i && k !== j) { rest.push(items[k]); } }
+          rest.push({ slot: items[j].slot, v: v });
+          var r = bestFrom(rest);
+          if (r && (!best || c + r.cost < best.cost)) {
+            best = { cost: c + r.cost, step: [items[i].slot, op, items[j].slot] };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------------
+  // Sound, all synthesised. A cap on voices, and on how often any one
+  // sound can start, so a button-bashing hand can't pile them up.
+  // ------------------------------------------------------------------
+  var AC = null, master = null, voices = 0, lastAt = {};
+  function initAudio() {
+    if (AC) { if (AC.state === 'suspended') { AC.resume(); } return; }
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) { return; }
+    AC = new C();
+    master = AC.createGain();
+    master.gain.value = 0.5;
+    master.connect(AC.destination);
+  }
+  ['pointerdown', 'touchend', 'click'].forEach(function (ev) {
+    document.addEventListener(ev, initAudio, true);
+  });
+  function tone(freq, start, dur, type, vol, slideTo) {
+    if (!AC || voices > 8) { return; }
+    var t = AC.currentTime + start;
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) { o.frequency.exponentialRampToValueAtTime(slideTo, t + dur); }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.3, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    voices++;
+    o.start(t); o.stop(t + dur + 0.02);
+    o.onended = function () { voices--; };
+  }
+  function gate(name, ms) {
+    var now = Date.now();
+    if (lastAt[name] && now - lastAt[name] < ms) { return false; }
+    lastAt[name] = now; return true;
+  }
+  var SND = {
+    tap: function (k) { if (gate('tap', 60)) { tone([392, 440, 523, 587][k % 4], 0, 0.12, 'triangle', 0.3); } },
+    op: function () { if (gate('op', 60)) { tone(880, 0, 0.06, 'square', 0.08); tone(660, 0.03, 0.08, 'triangle', 0.2); } },
+    nope: function () { if (gate('nope', 200)) { tone(196, 0, 0.18, 'sine', 0.25, 165); } },
+    merge: function (v) {
+      var f = 330 + Math.min(12, Math.abs(Math.round(v.n / v.d))) * 22;
+      tone(f * 0.6, 0, 0.14, 'sine', 0.35, f * 1.3);
+      tone(f * 1.5, 0.08, 0.12, 'triangle', 0.15);
+    },
+    hmm: function () { tone(330, 0, 0.22, 'sine', 0.25); tone(262, 0.22, 0.32, 'sine', 0.25, 247); },
+    win: function () {
+      [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.32, 'triangle', 0.3); });
+      tone(1568, 0.42, 0.5, 'sine', 0.15);
+      tone(2093, 0.52, 0.5, 'sine', 0.1);
+    },
+    chomp: function () { tone(150, 0, 0.08, 'square', 0.12, 90); tone(150, 0.14, 0.08, 'square', 0.12, 90); },
+    undo: function () { if (gate('undo', 100)) { tone(700, 0, 0.14, 'sine', 0.22, 380); } },
+    whoosh: function () { if (gate('whoosh', 150)) { tone(300, 0, 0.3, 'sine', 0.16, 900); } },
+    hint: function () { tone(988, 0, 0.3, 'sine', 0.18); tone(1319, 0.1, 0.4, 'sine', 0.14); }
+  };
+
+  // ------------------------------------------------------------------
+  // Drawing a number.
+  // ------------------------------------------------------------------
+  function show(v) {
+    var neg = v.n < 0, n = Math.abs(v.n), d = v.d;
+    var html, len;
+    if (d === 1) { html = String(n); len = html.length; }
+    else {
+      var w = Math.floor(n / d), r = n % d;
+      html = (w ? '<span class="whole">' + w + '</span>' : '') +
+        '<span class="frac"><span>' + r + '</span><span class="bar"></span><span>' + d + '</span></span>';
+      len = (w ? String(w).length : 0) + Math.max(String(r).length, String(d).length);
+    }
+    if (neg) { html = '<span class="neg">−</span>' + html; len += 1; }
+    return { html: html, len: len };
+  }
+
+  var OPSVG = {
+    '+': '<svg viewBox="0 0 20 20"><path d="M10 3V17M3 10H17" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>',
+    '-': '<svg viewBox="0 0 20 20"><path d="M3 10H17" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>',
+    '*': '<svg viewBox="0 0 20 20"><path d="M4.5 4.5L15.5 15.5M15.5 4.5L4.5 15.5" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>',
+    '/': '<svg viewBox="0 0 20 20"><path d="M3 10H17" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><circle cx="10" cy="4.2" r="2.1" fill="#fff"/><circle cx="10" cy="15.8" r="2.1" fill="#fff"/></svg>'
+  };
+  var OPCLASS = { '+': 'b-add', '-': 'b-sub', '*': 'b-mul', '/': 'b-div' };
+
+  // ------------------------------------------------------------------
+  // The board.
+  // ------------------------------------------------------------------
+  var tilesEl = document.getElementById('tiles');
+  var slots = [], tileEls = [], badges = [];
+  for (var s = 0; s < 4; s++) {
+    var slot = document.createElement('div');
+    slot.className = 'slot';
+    var t = document.createElement('button');
+    t.className = 'tile';
+    t.dataset.i = s;
+    var b = document.createElement('span');
+    b.className = 'badge';
+    var face = document.createElement('span');
+    face.className = 'face';
+    t.appendChild(face); t.appendChild(b);
+    slot.appendChild(t);
+    tilesEl.appendChild(slot);
+    slots.push(slot); tileEls.push(t); badges.push(b);
+  }
+  var opBtns = {};
+  Array.prototype.forEach.call(document.querySelectorAll('.op'), function (btn) {
+    btn.innerHTML = OPSVG[btn.dataset.op];
+    opBtns[btn.dataset.op] = btn;
+  });
+
+  var state = {
+    level: 1,
+    start: null,     // the four numbers dealt
+    vals: [],        // per slot: {n,d} or null
+    history: [],
+    sel: null, op: null,
+    busy: false, done: false
+  };
+  var tally = 0;
+
+  function render() {
+    for (var i = 0; i < 4; i++) {
+      var v = state.vals[i], el = tileEls[i];
+      el.classList.toggle('gone', !v);
+      el.classList.remove('len3', 'len4', 'len5');
+      if (v) {
+        var sh = show(v);
+        el.firstChild.innerHTML = sh.html;
+        if (sh.len >= 3) { el.classList.add('len' + Math.min(5, sh.len)); }
+      }
+      el.classList.toggle('sel', state.sel === i);
+      var badge = badges[i];
+      if (state.sel === i && state.op) {
+        badge.className = 'badge on ' + OPCLASS[state.op];
+        badge.innerHTML = OPSVG[state.op];
+      } else { badge.className = 'badge'; }
+    }
+    for (var k in opBtns) { opBtns[k].classList.toggle('on', state.op === k && state.sel !== null); }
+    document.getElementById('undo').disabled = !state.history.length;
+    document.getElementById('again').disabled = !state.history.length;
+    look();
+  }
+
+  function count() { var c = 0; state.vals.forEach(function (v) { if (v) { c++; } }); return c; }
+  function snapshot() { return { vals: state.vals.slice(), sel: state.sel }; }
+
+  // ------------------------------------------------------------------
+  // Dealing.
+  // ------------------------------------------------------------------
+  var bags = [[], [], [], [], []];
+  var recent = [];
+  function draw(level) {
+    var bag = bags[level - 1];
+    if (!bag.length) {
+      bag.push.apply(bag, LEVELS[level - 1].map(function (_, i) { return i; }));
+      for (var i = bag.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1)), t = bag[i]; bag[i] = bag[j]; bag[j] = t;
+      }
+    }
+    var nums = LEVELS[level - 1][bag.pop()].slice();
+    for (var k = nums.length - 1; k > 0; k--) {
+      var m = Math.floor(Math.random() * (k + 1)), u = nums[k]; nums[k] = nums[m]; nums[m] = u;
+    }
+    return nums;
+  }
+
+  function deal(animateOut) {
+    state.busy = true;
+    setMood('');
+    var go = function () {
+      state.start = draw(state.level);
+      state.vals = state.start.map(function (n) { return R(n, 1); });
+      state.history = []; state.sel = null; state.op = null; state.done = false;
+      tileEls.forEach(function (el, i) {
+        el.classList.remove('out', 'win', 'fly');
+        el.style.transform = ''; el.style.opacity = '';
+        if (!reduced) {
+          el.style.animationDelay = (i * 0.07) + 's';
+          el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+        }
+      });
+      render();
+      later(function () {
+        tileEls.forEach(function (el) { el.classList.remove('in'); el.style.animationDelay = ''; });
+        state.busy = false;
+      }, 650);
+    };
+    if (animateOut && !reduced) {
+      tileEls.forEach(function (el) { if (!el.classList.contains('gone')) { el.classList.add('out'); } });
+      setTimeout(go, 380);
+    } else { go(); }
+  }
+
+  // ------------------------------------------------------------------
+  // Playing.
+  // ------------------------------------------------------------------
+  function tapTile(i) {
+    if (state.busy || state.done || !state.vals[i]) { return; }
+    SND.tap(i);
+    if (state.sel === null) { state.sel = i; }
+    else if (state.sel === i) { state.sel = null; state.op = null; }
+    else if (!state.op) { state.sel = i; }
+    else { combine(state.sel, state.op, i); return; }
+    render();
+  }
+
+  function tapOp(op) {
+    if (state.busy || state.done) { return; }
+    if (state.sel === null) {
+      // Nothing picked yet: the button flinches and the creature looks at
+      // the numbers, which is the whole of the instruction.
+      SND.nope();
+      nudge(opBtns[op]);
+      glanceAtTiles();
+      return;
+    }
+    SND.op();
+    state.op = state.op === op ? null : op;
+    render();
+  }
+
+  function nudge(el) {
+    el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge');
+  }
+
+  function combine(a, op, b, then) {
+    var v = apply(state.vals[a], op, state.vals[b]);
+    if (!v) {
+      // Dividing by nothing: the nothing shakes its head.
+      SND.nope();
+      var el0 = tileEls[b];
+      el0.classList.remove('shake'); void el0.offsetWidth; el0.classList.add('shake');
+      state.op = null;
+      render();
+      if (then) { then(); }
+      return;
+    }
+    state.busy = true;
+    state.history.push(snapshot());
+    var from = tileEls[a], to = tileEls[b];
+    var done = function () {
+      from.classList.remove('fly');
+      from.style.transform = ''; from.style.opacity = '';
+      state.vals[b] = v; state.vals[a] = null;
+      state.sel = b; state.op = null;
+      render();
+      SND.merge(v);
+      if (!reduced) { to.classList.remove('pop'); void to.offsetWidth; to.classList.add('pop'); }
+      state.busy = false;
+      if (count() === 1) { finished(b); }
+      else if (then) { then(); }
+    };
+    if (reduced) { done(); return; }
+    var ra = from.getBoundingClientRect(), rb = to.getBoundingClientRect();
+    from.classList.add('fly');
+    from.style.transform = 'translate(' + (rb.left - ra.left) + 'px,' + (rb.top - ra.top) + 'px) scale(0.7)';
+    from.style.opacity = '0.4';
+    setTimeout(done, 340);
+  }
+
+  function finished(i) {
+    if (is24(state.vals[i])) {
+      state.done = true; state.busy = true;
+      state.sel = null; render();
+      tileEls[i].classList.add('win');
+      SND.win();
+      setMood('yay');
+      sparkle();
+      tally++;
+      document.getElementById('tallyN').textContent = tally;
+      var ty = document.getElementById('tally');
+      ty.classList.remove('bump'); void ty.offsetWidth; ty.classList.add('bump');
+      // Then the creature eats it, and new numbers drop in.
+      later(function () { eat(i); }, 1500);
+    } else {
+      // One number left and it isn't 24: a puzzled look, and the undo
+      // button glows. Nothing is lost; the way back is right there.
+      SND.hmm();
+      setMood('hmm');
+      var u = document.getElementById('undo');
+      u.classList.remove('call'); void u.offsetWidth; u.classList.add('call');
+    }
+  }
+
+  function eat(i) {
+    var el = tileEls[i];
+    setMood('chomp');
+    if (!reduced) {
+      var r = el.getBoundingClientRect();
+      var mouth = mouthPoint();
+      el.classList.add('fly');
+      el.style.transform = 'translate(' + (mouth.x - (r.left + r.width / 2)) + 'px,' +
+        (mouth.y - (r.top + r.height / 2)) + 'px) scale(0.12)';
+      el.style.opacity = '0.2';
+    }
+    later(function () {
+      SND.chomp();
+      el.classList.add('gone');
+      el.classList.remove('fly', 'win');
+      setMood('yay');
+      later(function () { deal(false); }, 650);
+    }, 360);
+  }
+
+  function undo() {
+    if (state.busy || !state.history.length) { return; }
+    var h = state.history.pop();
+    state.vals = h.vals; state.sel = h.sel; state.op = null; state.done = false;
+    setMood('');
+    document.getElementById('undo').classList.remove('call');
+    SND.undo();
+    render();
+    tileEls.forEach(function (el, i) {
+      if (state.vals[i] && !reduced) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+    });
+  }
+
+  function again() {
+    if (state.busy || !state.history.length) { return; }
+    state.vals = state.history[0].vals; state.history = [];
+    state.sel = null; state.op = null; state.done = false;
+    setMood('');
+    document.getElementById('undo').classList.remove('call');
+    SND.undo();
+    render();
+    tileEls.forEach(function (el) { if (!reduced) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } });
+  }
+
+  // Help does one right step, slowly enough to watch: pick, sign, pick.
+  // From a dead end it first steps back until 24 can be made again.
+  function hint() {
+    if (state.busy || state.done) { return; }
+    var items = [];
+    state.vals.forEach(function (v, i) { if (v) { items.push({ slot: i, v: v }); } });
+    var best = bestFrom(items);
+    if (!best) {
+      if (state.history.length) { undo(); }
+      return;
+    }
+    var st = best.step;
+    state.busy = true;
+    SND.hint();
+    state.sel = null; state.op = null; render();
+    var gap = reduced ? 300 : 520;
+    setTimeout(function () {
+      state.sel = st[0]; render(); SND.tap(st[0]);
+      setTimeout(function () {
+        state.op = st[1]; render(); SND.op();
+        setTimeout(function () {
+          var tb = tileEls[st[2]];
+          if (!reduced) { tb.classList.remove('hint'); void tb.offsetWidth; tb.classList.add('hint'); }
+          setTimeout(function () {
+            tb.classList.remove('hint');
+            state.busy = false;
+            combine(st[0], st[1], st[2]);
+          }, gap);
+        }, gap);
+      }, gap);
+    }, 200);
+  }
+
+  tileEls.forEach(function (el, i) { el.addEventListener('click', function () { tapTile(i); }); });
+  Object.keys(opBtns).forEach(function (k) { opBtns[k].addEventListener('click', function () { tapOp(k); }); });
+  document.getElementById('undo').addEventListener('click', undo);
+  document.getElementById('again').addEventListener('click', again);
+  document.getElementById('hint').addEventListener('click', hint);
+  document.getElementById('next').addEventListener('click', function () {
+    if (state.busy) { return; }
+    SND.whoosh();
+    deal(true);
+  });
+
+  // ------------------------------------------------------------------
+  // The creature: where it looks, and how it feels.
+  // ------------------------------------------------------------------
+  var pal = document.getElementById('pal');
+  var palSvg = pal.querySelector('svg');
+  var pupils = document.getElementById('pupils');
+  var glanceTimer = null;
+
+  function setMood(m) { pal.className = m || ''; }
+
+  function svgToPage(x, y) {
+    var m = palSvg.getScreenCTM();
+    if (!m) { return { x: 0, y: 0 }; }
+    return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+  }
+  function mouthPoint() { return svgToPage(100, 104); }
+
+  function lookAt(px, py) {
+    var c = svgToPage(100, 74);
+    var dx = px - c.x, dy = py - c.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var k = Math.min(1, len / 200);
+    pupils.setAttribute('transform', 'translate(' + (dx / len * 6 * k).toFixed(2) + ',' + (dy / len * 6 * k).toFixed(2) + ')');
+  }
+  function look() {
+    if (glanceTimer) { return; }
+    var el = state.sel !== null ? tileEls[state.sel] : tilesEl;
+    var r = el.getBoundingClientRect();
+    lookAt(r.left + r.width / 2, r.top + r.height / 2);
+  }
+  function glanceAtTiles() {
+    var r = tilesEl.getBoundingClientRect();
+    clearTimeout(glanceTimer);
+    lookAt(r.left + r.width / 2, r.top + r.height * 0.3);
+    glanceTimer = setTimeout(function () { glanceTimer = null; look(); }, 700);
+  }
+
+  function blink() {
+    if (!reduced && !pal.classList.contains('chomp')) {
+      pal.querySelector('svg').classList.add('blink');
+      setTimeout(function () { palSvg.classList.remove('blink'); }, 130);
+    }
+    setTimeout(blink, 2500 + Math.random() * 3500);
+  }
+  setTimeout(blink, 2000);
+
+  function sparkle() {
+    if (reduced) { return; }
+    var r = pal.getBoundingClientRect();
+    var cx = r.width / 2, cy = r.height * 0.45;
+    for (var i = 0; i < 12; i++) {
+      var sp = document.createElement('div');
+      sp.className = 'spark';
+      var a = (i / 12) * Math.PI * 2, d = 70 + Math.random() * 60;
+      sp.style.left = cx + 'px'; sp.style.top = cy + 'px';
+      sp.style.setProperty('--dx', (Math.cos(a) * d) + 'px');
+      sp.style.setProperty('--dy', (Math.sin(a) * d) + 'px');
+      sp.style.animationDelay = (Math.random() * 0.25) + 's';
+      sp.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 0 L12.5 7.5 L20 10 L12.5 12.5 L10 20 L7.5 12.5 L0 10 L7.5 7.5 Z" fill="' +
+        ['#fff3a0', '#ffd34d', '#b7f3ff', '#ffb3c6'][i % 4] + '"/></svg>';
+      pal.appendChild(sp);
+      setTimeout(function (n) { return function () { n.remove(); }; }(sp), 1300);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // The difficulty slider: five stops, drag or tap. Moving it deals new
+  // numbers from that level once the finger lets go.
+  // ------------------------------------------------------------------
+  var track = document.getElementById('track'), knob = document.getElementById('knob');
+  var STOPCOL = ['#7fd36b', '#f2d34b', '#f39a3b', '#e2543f', '#b23a8f'];
+  for (var L = 1; L <= 5; L++) {
+    var dot = document.createElement('div');
+    dot.className = 'stop';
+    var sz = 8 + L * 2;
+    dot.style.width = sz + 'px'; dot.style.height = sz + 'px';
+    dot.style.left = ((L - 1) * 25) + '%';
+    track.appendChild(dot);
+    var num = document.createElement('div');
+    num.className = 'stop-n';
+    num.textContent = L;
+    num.style.left = ((L - 1) * 25) + '%';
+    track.appendChild(num);
+  }
+  track.appendChild(knob);
+
+  // The knob is a little face that gets fiercer as the numbers do.
+  function knobFace(L) {
+    var brow = [0, 1, 3, 5, 7][L - 1];
+    var mouth = L <= 2 ? 'M14 28 Q20 33 26 28' : (L === 3 ? 'M14 29 H26' : 'M14 31 Q20 26 26 31');
+    return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="' + STOPCOL[L - 1] + '" opacity="0.35"/>' +
+      '<circle cx="14.5" cy="19" r="2.6" fill="#24203a"/><circle cx="25.5" cy="19" r="2.6" fill="#24203a"/>' +
+      (L > 1 ? '<path d="M10 ' + (12 + brow * 0.3) + ' L18 ' + (12 + brow * 0.8) + ' M30 ' + (12 + brow * 0.3) + ' L22 ' + (12 + brow * 0.8) + '" stroke="#24203a" stroke-width="2.4" stroke-linecap="round"/>' : '') +
+      '<path d="' + mouth + '" stroke="#24203a" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
+  }
+
+  var shown = 1;
+  function placeKnob(L) {
+    shown = L;
+    knob.style.left = ((L - 1) * 25) + '%';
+    knob.innerHTML = knobFace(L);
+    track.setAttribute('aria-valuenow', L);
+  }
+  function levelAt(x) {
+    var r = track.getBoundingClientRect();
+    var f = (x - r.left) / r.width;
+    return Math.max(1, Math.min(5, Math.round(f * 4) + 1));
+  }
+  var dragging = false;
+  track.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    track.classList.add('drag');
+    try { track.setPointerCapture(e.pointerId); } catch (err) {}
+    var L = levelAt(e.clientX);
+    if (L !== shown) { placeKnob(L); SND.tap(L); }
+  });
+  track.addEventListener('pointermove', function (e) {
+    if (!dragging) { return; }
+    var L = levelAt(e.clientX);
+    if (L !== shown) { placeKnob(L); SND.tap(L); }
+  });
+  function letGo() {
+    if (!dragging) { return; }
+    dragging = false;
+    track.classList.remove('drag');
+    if (shown !== state.level) { setLevel(shown); }
+  }
+  track.addEventListener('pointerup', letGo);
+  track.addEventListener('pointercancel', letGo);
+
+  var pending = null;
+  function setLevel(L) {
+    state.level = L;
+    // If something is mid-flight, deal as soon as it lands.
+    clearTimeout(pending);
+    var tryDeal = function () {
+      if (state.busy) { pending = setTimeout(tryDeal, 150); return; }
+      SND.whoosh();
+      deal(true);
+    };
+    tryDeal();
+  }
+
+  window.addEventListener('resize', function () { look(); });
+
+  placeKnob(1);
+  deal(false);
+})();
+</script>
+</body>
+</html>
