@@ -122,6 +122,42 @@
   .opt.no { min-height: 0; flex-direction: row; gap: 10px; }
   .opt.no svg.oi { width: 44px; height: 44px; }
   .opt[disabled] { opacity: 0.38; cursor: default; }
+  /* Ranked choices: places 1, 2, 3 along the top, a number on each
+     option as it is picked, then a wheel that decides. */
+  .opt { position: relative; }
+  .opt .rk {
+    position: absolute; top: -12px; right: -12px; width: 46px; height: 46px; border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+    color: #fff; font-size: 26px; font-weight: 900; border: 4px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+  .opt.ranked { border-color: #3b3346; }
+  .opt.ranked .rk { display: flex; }
+  .opt.ranked[disabled] { opacity: 1; }
+  .rslots { display: flex; justify-content: center; gap: 14px; margin: 0 0 14px; }
+  .rslot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .rslot b {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--rc); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 23px; font-weight: 900;
+  }
+  .rslot .ri { width: 74px; height: 74px; border-radius: 20px; border: 4px dashed #d9cfb5; background: #fff; }
+  .rslot .ri svg { display: block; width: 100%; height: 100%; }
+  .rwheel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; }
+  .rwb { width: min(320px, 70vw, 52vh); height: min(320px, 70vw, 52vh); padding: 0; border: 0; background: none; }
+  .rwb svg { display: block; width: 100%; height: 100%; }
+  .rwb.ready svg { animation: breathe 1.6s ease-in-out infinite; }
+  .rleg { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .rleg div { display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 6px; border-radius: 999px; border: 3px solid transparent; font-size: 20px; font-weight: 800; }
+  .rleg b { width: 34px; height: 34px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .rleg svg { width: 44px; height: 44px; }
+  .rleg div.win { border-color: #3b3346; background: #fff; animation: pop 0.32s ease-out; }
+  /* How long a game, on the front page. */
+  .mins { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .mins > svg { width: 56px; height: 56px; }
+  .mins button {
+    min-width: 76px; height: 70px; padding: 0 12px; border-radius: 20px; border: 4px solid #e8dfc8;
+    background: #fffaf0; font-size: 28px; font-weight: 900; color: #2c2a3a;
+  }
+  .mins button[aria-pressed="true"] { border-color: #3a9d4d; background: #e6f6dc; box-shadow: 0 4px 0 #3a9d4d; }
   .opt:not([disabled]):active { transform: scale(0.97); }
   .okb {
     width: 94px; height: 94px; margin-top: 4px; padding: 18px; border: 0; border-radius: 50%;
@@ -318,7 +354,7 @@
   #closeParent { border: 0; background: #3a9d4d; color: #fff; font-weight: 600; }
 
   @media (prefers-reduced-motion: reduce) {
-    .card { animation: none; }
+    .card, .rleg div.win, .rwb.ready svg, #spin.ready svg { animation: none; }
     .chip, #spin, .tgs i { transition: none; }
   }
 </style>
@@ -549,14 +585,9 @@ var AdultGate = (function () {
     <p class="sub">Reached by holding the top-right corner and answering a grown-up question.</p>
 
     <div class="prow">
-      <h3>Length of a life</h3>
-      <p class="note">Takes effect from the next new game.</p>
-      <div class="seg" id="segLen">
-        <button type="button" data-v="short" aria-pressed="false">Short</button>
-        <button type="button" data-v="medium" aria-pressed="false">Medium</button>
-        <button type="button" data-v="long" aria-pressed="false">Long</button>
-      </div>
-      <p class="note" style="margin-top:8px">Roughly 15, 25 and 35 minutes with four players; less with fewer, more with chatting.</p>
+      <h3>Length of a game</h3>
+      <p class="note">Chosen on the front page, in minutes (the row beside the clock). The board is built to suit, and the spinner is quietly weighted to keep to time: bigger numbers when running late, smaller when early. Only playing time counts; a long pause counts as 45 seconds. One player on their own can't be slowed to more than about half an hour.</p>
+      <p class="note" id="paceNote" style="margin-top:8px"></p>
     </div>
 
     <div class="prow">
@@ -649,7 +680,15 @@ function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e)
 function store(k, v) {
   try { if (v == null) { localStorage.removeItem(k); } else { localStorage.setItem(k, JSON.stringify(v)); } } catch (e) { /* ignore */ }
 }
-var prefs = Object.assign({ len: 'medium', sound: true }, load(PREFK) || {});
+var prefs = Object.assign({ mins: 30, sound: true }, load(PREFK) || {});
+// Which events came up in which game, so the next few games can pick
+// others first. g counts games; ids maps an event to the game it was
+// last seen in.
+var SEENK = 'all-walks-of-life-seen', SEEN = load(SEENK) || { g: 0, ids: {} };
+function storeSeen() {
+  Object.keys(SEEN.ids).forEach(function (k) { if (SEEN.g - SEEN.ids[k] > 5) { delete SEEN.ids[k]; } });
+  store(SEENK, SEEN);
+}
 
 // --------------------------------------------------------------------
 // Sound, all synthesised. Nothing to download, so never silent.
@@ -889,7 +928,10 @@ function iconSVG(name, cls) {
 // Stages: child (0-10), teen (11-17), young (18-26), adult (27-45),
 // mid (46-57), later (58+). 'kid', 'grown', 'old' and 'any' are
 // shorthands. rt limits an event to one of the after-school routes,
-// rg to one of the places to live, need to something the player has.
+// rg to one of the places to live, ln to one lane of a little fork
+// (football club, the band...), jb to one job, need to something the
+// player has or has done (a thing, a pet, a flag, a lane once taken),
+// not to someone who hasn't. k marks the next part of a story.
 //
 // fx: m money, f a friend (a name, or 1 for someone new), d a good
 // deed, q a qualification, mem a memory, a an achievement, th a thing.
@@ -899,8 +941,16 @@ var STAGES = { kid: 'child teen', grown: 'young adult mid later', old: 'mid late
 function stageMatch(s, stg) {
   return s.split(' ').some(function (w) { return (STAGES[w] || w).split(' ').indexOf(stg) >= 0; });
 }
+// Ids come from the words, so they stay the same when lines are added
+// or moved: that is what lets the game remember, from one game to the
+// next, which events have already come up.
+function hid(pre, s) {
+  var x = 2166136261;
+  for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); }
+  return pre + (x >>> 0).toString(36);
+}
 var EVENTS = [];
-function E(s, i, t, fx, x) { EVENTS.push(Object.assign({ id: 'e' + EVENTS.length, s: s, i: i, t: t, fx: fx || {} }, x || {})); }
+function E(s, i, t, fx, x) { EVENTS.push(Object.assign({ id: hid('e', t), s: s, i: i, t: t, fx: fx || {} }, x || {})); }
 
 // ---- childhood ----
 E('child', 'baby', 'Your first word was “biscuit”. Everyone was very proud.', { mem: 1 });
@@ -1134,9 +1184,316 @@ E('grown', 'tent', 'Camping under the stars. Then under the rain.', { mem: 1 }, 
 E('grown', 'tv', 'You watched the final on the big telly with all your friends round.', { f: 1 }, { need: 'tv' });
 E('grown', 'world', 'You came back from abroad with a new language and a taste for strange cheese.', { mem: 1 }, { need: 'abroad' });
 
+// ---- more of everything (the depth pass, November 2026) ----
+E('child', 'cake', 'You helped make a birthday cake and licked the bowl. Then the spoon. Then the whisk.', { mem: 1 });
+E('child', 'rain', 'You jumped in every puddle on the way to school. Your socks squelched all day.', { mem: 1 }, { w: 1 });
+E('child', 'snowman', 'You made a snow angel and a snow dog to go with it.', { mem: 1 });
+E('child', 'bird', 'A robin sat on your spade while you dug in the garden.', { mem: 1 });
+E('child', 'book', 'You read a whole book by yourself, under the covers with a torch.', { q: 'Reading by torchlight' });
+E('child', 'paint', 'You painted a picture of your family. Everyone had very long arms.', { mem: 1 });
+E('child', 'star', 'You were Star of the Week, and you got to sit on the special cushion.', { a: 'Star of the Week' });
+E('child', 'tent', 'You built a den out of every blanket in the house.', { mem: 1 });
+E('child', 'hedgehog', 'A hedgehog snuffled across the lawn at bedtime. You watched it from the window.', { mem: 1 });
+E('child', 'bucket', 'You found a starfish in a rock pool and put it carefully back.', { mem: 1 });
+E('child', 'egg', 'Easter egg hunt! You found eleven eggs and a sock nobody had seen for a year.', { mem: 1 });
+E('child', 'kite', 'Your kite got stuck in a tree. Grandad got it down with a rake.', { mem: 1 }, { w: 1 });
+E('child', 'cow', 'On a farm visit a calf licked your whole hand.', { mem: 1 });
+E('child', 'music', 'You played a triangle in the school concert. One ding, perfectly timed.', { a: 'Triangle solo' });
+E('child', 'shoe', 'You learned to tie your own shoelaces: bunny ears!', { q: 'Shoelaces' });
+E('child', 'clock', 'You learned to tell the time. Now you ask if it is lunchtime every ten minutes.', { q: 'Telling the time' });
+E('child', 'chips', 'Fish and chips on the harbour wall, with a wooden fork.', { mem: 1 });
+E('child', 'firework', 'Bonfire Night: sparklers, toffee apples and your name written in light.', { mem: 1 });
+E('child', 'xmas', 'You were Mary’s donkey in the nativity. You did a very good hee-haw.', { a: 'Best donkey' });
+E('child', 'coin', 'You sold lemonade at the end of the drive. The postie bought three.', { m: 2 });
+E('child', 'dino', 'You dug up a fossil on the beach. It was a very old snail.', { mem: 1 });
+E('child', 'plaster', 'You fell off the climbing frame and got a plaster with a dinosaur on it.', { mem: 1 }, { w: 1 });
+E('child', 'heart', 'You made a card for Grandma with too much glitter. She kept it forever.', { mem: 1 });
+E('child', 'tree', 'You climbed the big tree in the park, all the way to the third branch.', { a: 'Tree climber' });
+E('child', 'sun', 'The hottest day of the year: a paddling pool and an ice lolly that melted up your arm.', { mem: 1 });
+E('child', 'boat', 'You raced paper boats down the stream with your cousins. Yours sank first.', { mem: 1 }, { w: 1 });
+E('child', 'squirrel', 'A squirrel stole your sandwich in the park and ate it in front of you.', { mem: 1 }, { w: 1 });
+E('child', 'goggles', 'You swam a whole width without armbands!', { q: 'Swimming a width' });
+E('child', 'quiz', 'You knew the answer in assembly and everybody clapped.', { a: 'Clever clogs' });
+E('child', 'cup', 'You made Mum a cup of tea in bed. It was mostly milk.', { d: 'Tea in bed for Mum' });
+
+E('teen', 'phone', 'Your first phone! It could play one game: a snake that ate dots.', { mem: 1 });
+E('teen', 'book', 'You read a book so good you stayed up until two in the morning.', { mem: 1 });
+E('teen', 'tent', 'Your first camping trip with friends. Nobody remembered the tin opener.', { mem: 1, f: 1 }, { w: 1 });
+E('teen', 'cap', 'You got a gold star in your science exam.', { q: 'Science' });
+E('teen', 'hill', 'The Duke of Edinburgh hike: four days, three blisters, one very wet map.', { a: 'Duke of Edinburgh Award' });
+E('teen', 'music', 'You went to your first concert and sang until you croaked.', { mem: 1 });
+E('teen', 'pot', 'You cooked tea for the family. Spaghetti on toast, your own invention.', { q: 'Cooking tea' });
+E('teen', 'bike', 'You cycled to the next town and back. Your legs wobbled for a day.', { mem: 1 });
+E('teen', 'paint', 'Your art went in the school exhibition, right by the front door.', { a: 'Art on show' });
+E('teen', 'world', 'A school exchange to France. You learned how to say “I am a pineapple”.', { q: 'A bit of French', f: 1 });
+E('teen', 'mask', 'You did a talk in front of the whole year. Your knees shook but your voice didn’t.', { q: 'Public speaking' });
+E('teen', 'shoe', 'You ran the cross-country in the rain and finished, which is the main thing.', { a: 'Cross-country finisher' });
+E('teen', 'coin', 'You washed cars all summer and saved every penny.', { m: 3 });
+E('teen', 'heart', 'You stuck up for someone who was being picked on.', { d: 'Stood up for someone', f: 1 });
+E('teen', 'quiz', 'Your team won the school quiz with a question about volcanoes.', { a: 'School quiz' });
+E('teen', 'plant', 'You grew tomatoes on the windowsill. Four tomatoes. Very proud.', { q: 'Growing tomatoes' });
+E('teen', 'camera', 'You took a photo of a heron that your teacher pinned on the wall.', { a: 'Photo of the term' });
+E('teen', 'clock', 'You overslept on the day of an exam and ran all the way. You made it, just.', { mem: 1 }, { w: 1 });
+E('teen', 'chess', 'You beat your dad at chess for the first time. He asked for a rematch. Twice.', { a: 'Beat Dad at chess' });
+E('teen', 'train', 'Your first train journey on your own, with sandwiches and a window seat.', { mem: 1 });
+E('teen', 'wave', 'You learned to bodyboard. Mostly you learned what seawater tastes like.', { mem: 1 });
+E('teen', 'bread', 'You made bread in food tech. It could have been used as a doorstop.', { mem: 1 }, { w: 1 });
+E('teen', 'medal', 'You got a certificate for never missing a day of school all year.', { a: 'Full attendance' });
+E('teen', 'dog', 'You walked the neighbour’s dog every day for a month while they were away.', { m: 2, d: 'Walked next door’s dog' });
+E('teen', 'star', 'You stayed up to watch a meteor shower and counted forty shooting stars.', { mem: 1 });
+
+E('young', 'house', 'You moved into your first flat. You own one pan and a very big beanbag.', { mem: 1 });
+E('young', 'bricks', 'You built flat-pack furniture. There were three screws left over. It still stands.', { q: 'Flat-pack furniture' }, { w: 1 });
+E('young', 'car', 'You passed your driving test, second time lucky!', { q: 'Driving licence' });
+E('young', 'cup', 'You learned to make a proper cup of tea: bag out before the milk.', { q: 'A proper cup of tea' });
+E('young', 'music', 'You went to a festival and danced in the rain all night.', { mem: 1, f: 1 });
+E('young', 'pot', 'You cooked a roast dinner for your friends. The potatoes were raw, the gravy was perfect.', { f: 1 }, { w: 1 });
+E('young', 'bike', 'You cycled from one end of a canal to the other, waving at every boat.', { mem: 1 });
+E('young', 'phone', 'Your phone autocorrected “see you soon” to “sea shoe spoon”.', { mem: 1 }, { w: 1 });
+E('young', 'medic', 'You learned first aid on a weekend course. You can bandage a dummy beautifully.', { q: 'First aid' });
+E('young', 'hill', 'You climbed Snowdon at sunrise. Then you had a bacon roll at the top.', { a: 'Climbed Snowdon' });
+E('young', 'coin', 'You found £5 in a coat you hadn’t worn since winter.', { m: 5 });
+E('young', 'plant', 'You kept a houseplant alive for a whole year. You named it Kevin.', { a: 'Kevin the plant' });
+E('young', 'heart', 'You helped a lost tourist find the station and walked them all the way there.', { d: 'Helped a lost tourist' });
+E('young', 'tv', 'You went on a game show and won a toaster.', { a: 'Game show toaster' });
+E('young', 'world', 'You spent a weekend in Amsterdam and rode a bike with no brakes.', { mem: 1 });
+E('young', 'sofa', 'You found a sofa on the street that just needed a little clean. It needed a big clean.', { mem: 1 }, { w: 1 });
+E('young', 'clock', 'You learned to get up early. Well, earlier.', { q: 'Getting up' });
+E('young', 'ball', 'You joined a five-a-side team called The Wobbly Knees.', { f: 1 });
+E('young', 'paint', 'You painted your whole bedroom yellow. And a bit of the cat.', { mem: 1 });
+E('young', 'bird', 'You fed the pigeons and one of them started visiting every day.', { f: 'A pigeon called Pete' });
+
+E('adult', 'house', 'You had everyone round for a barbecue. The sausages were black outside and pink inside.', { f: 1 }, { w: 1 });
+E('adult', 'sunflower', 'You grew a sunflower taller than the garage.', { a: 'Tallest sunflower' });
+E('adult', 'bus', 'You got the night bus home and the driver sang the whole way.', { mem: 1 });
+E('adult', 'quiz', 'You joined a pub quiz team called Quizteama Aguilera.', { f: 1 });
+E('adult', 'shoe', 'You walked ten thousand steps a day for a month.', { a: 'Ten thousand steps' });
+E('adult', 'pot', 'You learned to make a curry from scratch. The whole street could smell it.', { q: 'Curry from scratch' });
+E('adult', 'cake', 'You made a three-tier wedding cake for your friend. It leaned only slightly.', { d: 'Baked a wedding cake' });
+E('adult', 'wool', 'You learned to knit and made a scarf as long as a bus.', { q: 'Knitting' });
+E('adult', 'camera', 'Your photo of a fox in the snow was in the local paper.', { a: 'Photo in the paper' });
+E('adult', 'church', 'You rang the church bells at a wedding. You only pulled the wrong rope once.', { q: 'Bell ringing' });
+E('adult', 'boat', 'You learned to paddleboard on the lake. You fell in nine times.', { mem: 1 }, { w: 1 });
+E('adult', 'piano', 'You started piano lessons as a grown-up. Chopsticks has never sounded so good.', { q: 'Piano for beginners' });
+E('adult', 'drop', 'Your bathroom ceiling dripped and you found it was the bath upstairs. Your bath.', { mem: 1 }, { w: 1 });
+E('adult', 'fire', 'You learned to light a campfire without matches. It took four hours.', { q: 'Bushcraft' });
+E('adult', 'tree', 'You planted a little orchard: two apples and a pear.', { d: 'Planted an orchard' });
+E('adult', 'heart', 'You threw a surprise party for a friend. They were genuinely surprised.', { f: 1, mem: 1 });
+E('adult', 'world', 'You learned to say thank you in ten languages.', { q: 'Thank you in ten languages' });
+E('adult', 'bell', 'You took part in a charity bike ride and rang your bell the whole way.', { d: 'Charity bike ride' });
+E('adult', 'telescope', 'You saw Saturn’s rings at an astronomy night. Actual rings!', { mem: 1 });
+E('adult', 'veg', 'You made jam from the hedgerow blackberries. Purple fingers for a week.', { mem: 1 });
+E('adult', 'coin', 'A premium bond came up! Not millions, but enough for fish and chips.', { m: 3 });
+E('adult', 'mask', 'You were in the village pantomime as the back half of a horse.', { a: 'Back half of the horse' });
+E('adult', 'bike', 'You did a hundred-mile bike ride and couldn’t sit down for two days.', { a: 'A hundred miles' });
+E('adult', 'phone', 'You turned your phone off for a whole weekend. You read two books.', { mem: 1 });
+E('adult', 'sun', 'A heatwave! The whole country ate ice cream for tea.', { mem: 1 });
+
+E('mid', 'shoe', 'You took up Nordic walking, with poles. People thought you’d lost your skis.', { mem: 1 });
+E('mid', 'cup', 'You found the perfect café and became a regular. They start your order when you walk in.', { f: 1 });
+E('mid', 'book', 'You read every book on the prize list before the winner was announced.', { a: 'Read the whole list' });
+E('mid', 'bird', 'You took up birdwatching and saw a kingfisher on your first morning.', { q: 'Birdwatching' });
+E('mid', 'flag', 'You organised the street party for the coronation. Bunting everywhere.', { d: 'Organised the street party' });
+E('mid', 'music', 'You learned the ukulele from videos and played at a garden party.', { q: 'Ukulele' });
+E('mid', 'world', 'A trip to Italy: you ate ice cream three times a day for research.', { mem: 1 });
+E('mid', 'hill', 'You climbed Ben Nevis and could see five counties and a lot of cloud.', { a: 'Climbed Ben Nevis' });
+E('mid', 'house', 'You finally fixed the squeaky stair. The house is suspiciously quiet now.', { mem: 1 });
+E('mid', 'quiz', 'You were on a TV quiz and got the last answer right.', { a: 'TV quiz', m: 3 });
+E('mid', 'heart', 'An old school friend found you online and you met for lunch.', { f: 1, mem: 1 });
+E('mid', 'veg', 'You grew a pumpkin so big you needed a wheelbarrow.', { a: 'Prize pumpkin' });
+E('mid', 'glasses', 'You got reading glasses. Now you lose them on top of your head.', { mem: 1 }, { w: 1 });
+E('mid', 'candle', 'You lit a candle for someone you missed, and told happy stories about them.', { mem: 1 });
+E('mid', 'shoe', 'You did a sponsored walk across the Yorkshire Dales.', { d: 'Sponsored walk' });
+
+E('later', 'bench', 'You sat on your favourite bench and watched the world go by. Lovely.', { mem: 1 });
+E('later', 'cup', 'You started a coffee morning that the whole village comes to.', { f: 1, d: 'Coffee morning' });
+E('later', 'train', 'You went to the seaside on the train with your free pass.', { mem: 1 });
+E('later', 'phone', 'You learned to send emojis. You use the aubergine for everything.', { q: 'Emojis' }, { w: 1 });
+E('later', 'plant', 'Your tomatoes won second prize at the flower show.', { a: 'Second-prize tomatoes' });
+E('later', 'bird', 'You fed the birds every morning. A blackbird waits for you on the fence.', { f: 'The blackbird' });
+E('later', 'shoe', 'You did a fun run at seventy-five. You beat a man dressed as a banana.', { a: 'Beat the banana' });
+E('later', 'music', 'You played in a brass band at the summer fete.', { f: 1 });
+E('later', 'camera', 'You took a photo of a puffin and it went in a calendar.', { a: 'Calendar photo' });
+E('later', 'book', 'You wrote down your life story for the family. They loved it.', { mem: 1 });
+E('later', 'veg', 'You taught the neighbour’s children how to grow carrots.', { d: 'Taught carrot growing' });
+E('later', 'cake', 'Your Victoria sponge became famous at the church fete.', { a: 'Famous sponge' });
+E('later', 'hill', 'You walked up the hill you used to run up. Slower, and with a better view.', { mem: 1 });
+E('later', 'dog', 'You helped at the dog show and judged “Waggiest Tail”.', { mem: 1 });
+E('later', 'pancake', 'Pancake Day: you tossed one so high it stuck to the ceiling.', { mem: 1 }, { w: 1 });
+E('later', 'xmas', 'The whole family came for Christmas. You did a crossword in a paper crown.', { mem: 1 });
+E('later', 'chess', 'You won the club chess championship with a sneaky little pawn.', { a: 'Chess club champion' });
+E('later', 'wave', 'A paddle in the sea on New Year’s Day. Freezing, and wonderful.', { mem: 1 });
+E('later', 'wool', 'You knitted a jumper for a penguin rescue centre. Really.', { d: 'Penguin jumper' });
+E('later', 'medal', 'You got a certificate for twenty years of volunteering.', { a: 'Twenty years of helping' });
+
+// ---- stories that come back ----
+// k marks the next part of a story: it is the likeliest thing to turn
+// up once its earlier part has happened. Each part sets a flag the
+// next one needs.
+E('child', 'conker', 'You planted a conker in a yoghurt pot and kept it on the windowsill.', { mem: 1, flag: 'conk1' });
+E('adult', 'tree', 'The conker you planted as a child is now a horse chestnut taller than the house.', { mem: 1, flag: 'conk2' }, { need: 'conk1', k: 1 });
+E('later', 'tree', 'You hung a swing from your conker tree. Every child in the street has a go.', { d: 'A swing for the street' }, { need: 'conk2', k: 1 });
+E('child', 'envelope', 'You got a pen pal in Norway called Ingrid. She sent you a drawing of a moose.', { f: 'Ingrid, your pen pal', flag: 'pen1' });
+E('young', 'world', 'You visited Ingrid, your pen pal, in Norway. There were no moose, but lots of waffles.', { mem: 1, flag: 'pen2' }, { need: 'pen1', k: 1 });
+E('mid', 'envelope', 'Forty years of letters with Ingrid, and she still draws moose on the envelope.', { mem: 1 }, { need: 'pen2', k: 1 });
+E('teen', 'guitar', 'You and your friends formed a band called The Soggy Biscuits.', { f: 1, flag: 'bisc1' }, { not: 'band' });
+E('young', 'music', 'The Soggy Biscuits played their first real gig, in a pub, to nineteen people.', { a: 'First gig', flag: 'bisc2' }, { need: 'bisc1', k: 1 });
+E('mid', 'music', 'The Soggy Biscuits reunion gig! Everyone knew the words, even the barman.', { mem: 1, a: 'Reunion gig' }, { need: 'bisc2', k: 1 });
+E('child', 'cottage', 'Gran gave you her tortoise, Speedy, who is older than your mum.', { f: 'Speedy the tortoise', flag: 'tort1' });
+E('young', 'cottage', 'Speedy the tortoise came with you to your first flat, in a shoebox.', { mem: 1, flag: 'tort2' }, { need: 'tort1', k: 1 });
+E('later', 'cottage', 'Speedy the tortoise turned a hundred. You baked a cake made of lettuce.', { mem: 1 }, { need: 'tort2', k: 1 });
+E('child', 'school', 'Your class buried a time capsule under the school field with a drawing of “the future”.', { mem: 1, flag: 'caps1' });
+E('mid', 'school', 'They dug up the time capsule! Your drawing of the future had flying cars and robot dogs.', { mem: 1, f: 1 }, { need: 'caps1', k: 1 });
+E('child', 'train', 'You left your teddy on a train. You cried all the way home.', { mem: 1, flag: 'ted1' }, { w: 1 });
+E('adult', 'envelope', 'A parcel came: your teddy, found at last in a lost-property cupboard. He looked well rested.', { mem: 1 }, { need: 'ted1', k: 1 });
+E('teen', 'book', 'You started writing a story in a notebook about a dragon who ran a bakery.', { flag: 'nov1' });
+E('adult', 'book', 'You were still writing the dragon story, on the bus to work every morning.', { q: 'Writing', flag: 'nov2' }, { need: 'nov1', k: 1 });
+E('later', 'book', 'Your book about the dragon baker was published. The library has two copies!', { a: 'A published book', m: 4 }, { need: 'nov2', k: 1 });
+E('child', 'wave','You threw a message in a bottle into the sea, with your address on it.', { mem: 1, flag: 'msg1' });
+E('mid', 'envelope', 'A letter from Iceland: someone found your message in a bottle, thirty years on!', { f: 1, mem: 1 }, { need: 'msg1', k: 1 });
+E('teen', 'plane', 'Your best friend moved to Australia. You promised to write.', { mem: 1, flag: 'oz1' });
+E('adult', 'phone', 'A video call with your friend in Australia. It was breakfast for you and bedtime for them.', { mem: 1, flag: 'oz2' }, { need: 'oz1', k: 1 });
+E('later', 'plane', 'Your friend from Australia came to stay. You talked until three in the morning.', { mem: 1, f: 1 }, { need: 'oz2', k: 1 });
+E('child', 'coin', 'You dug up an old coin in the garden. It was green and very small.', { flag: 'roman1' });
+E('young', 'coin', 'A museum looked at your old garden coin: it was Roman! They put it in a glass case.', { a: 'Found a Roman coin', m: 3 }, { need: 'roman1', k: 1 });
+E('child', 'hedgehog', 'You rescued a hedgehog that was too small for winter and took it to the hedgehog hospital.', { d: 'Rescued a hedgehog', flag: 'hog1' });
+E('adult', 'hedgehog', 'You built a hedgehog house in the garden. A whole family moved in.', { mem: 1, flag: 'hog2' }, { need: 'hog1', k: 1 });
+E('later', 'hedgehog', 'Your garden is now known as Hedgehog Hotel. Seven hogs at the last count.', { a: 'Hedgehog Hotel' }, { need: 'hog2', k: 1 });
+E('young', 'shoe', 'You ran your first 5K and didn’t stop once.', { a: 'First 5K', flag: 'run1' });
+E('adult', 'shoe', 'You ran a half marathon. The jelly babies at mile ten saved you.', { a: 'Half marathon', flag: 'run2' }, { need: 'run1', k: 1 });
+E('mid', 'medal', 'You ran the London Marathon past Big Ben, waving at everyone.', { a: 'London Marathon' }, { need: 'run2', k: 1 });
+E('mid', 'book', 'You started tracing your family tree, back and back and back.', { q: 'Family history', flag: 'fam1' });
+E('later', 'book', 'You found out your great-great-great-grandad was a lighthouse keeper!', { mem: 1 }, { need: 'fam1', k: 1 });
+E('child', 'shoe', 'You did tap dancing and clattered round the kitchen all week.', { flag: 'dance1' });
+E('young', 'music', 'You took salsa classes. You were the best spinner in the room.', { q: 'Salsa', flag: 'dance2' }, { need: 'dance1', k: 1 });
+E('later', 'music', 'You won the tea dance at the town hall, still the best spinner in the room.', { a: 'Tea dance champion' }, { need: 'dance2', k: 1 });
+E('child', 'chess', 'Grandad taught you chess on a board with a missing knight. A cotton reel stood in.', { flag: 'chess1' });
+E('teen', 'chess', 'You won the county chess championship. Grandad kept the cotton reel as a lucky charm.', { a: 'County chess champion', flag: 'chess2' }, { need: 'chess1', k: 1 });
+E('later', 'chess', 'You taught your grandchildren chess on Grandad’s old board, cotton reel and all.', { mem: 1 }, { need: 'chess2', k: 1 });
+E('teen', 'pot', 'You burned the toast so badly the smoke alarm sang for ten minutes.', { flag: 'cook1' }, { w: 1 });
+E('young', 'pot', 'You cooked a three-course dinner for your friends without setting off the smoke alarm.', { q: 'Cooking for friends', flag: 'cook2' }, { need: 'cook1', k: 1 });
+E('mid', 'chefhat', 'You won the village cook-off. Your teenage self would never believe it.', { a: 'Village cook-off' }, { need: 'cook2', k: 1 });
+E('child', 'boat', 'You and Grandad built a little boat from driftwood and floated it on the pond.', { mem: 1, flag: 'boat1' });
+E('adult', 'boat', 'You built a real rowing boat in the garage, just like you did with Grandad.', { a: 'Built a boat', flag: 'boat2' }, { need: 'boat1', k: 1 });
+E('later', 'boat', 'You rowed your homemade boat across the lake with your grandchildren.', { mem: 1 }, { need: 'boat2', k: 1 });
+E('child', 'piano', 'You passed your Grade 1 piano exam. Your feet couldn’t reach the pedals.', { q: 'Grade 1 piano', flag: 'pno1' });
+E('teen', 'piano', 'You passed Grade 5 piano! Even the scales sounded nice.', { q: 'Grade 5 piano', flag: 'pno2' }, { need: 'pno1', k: 1 });
+E('later', 'piano', 'You play the piano at the care home every Thursday. Everyone sings along.', { d: 'Piano at the care home' }, { need: 'pno2', k: 1 });
+E('teen', 'goggles', 'You swam a mile without stopping, sixty-four lengths.', { a: 'Swam a mile', flag: 'swm1' });
+E('adult', 'wave', 'You swam the English Channel in a relay team, covered in goose fat.', { a: 'Channel relay' }, { need: 'swm1', k: 1 });
+E('young', 'heart', 'You lent your umbrella to a stranger at the bus stop.', { flag: 'umb1' });
+E('mid', 'umbrella', 'A stranger gave you back an umbrella. It was yours, from twenty years ago!', { mem: 1, f: 1 }, { need: 'umb1', k: 1 });
+
+// ---- the little forks: ln is the lane, need the lane remembered ----
+E('child', 'ball', 'You scored your first goal for the under-nines. Then you ran round the pitch with your shirt over your head.', { a: 'First goal' }, { ln: 'football' });
+E('child', 'ball', 'You played in goal in the rain and saved a penalty with your face.', { mem: 1 }, { ln: 'football', w: 1 });
+E('child', 'medal', 'Your football team won the cup. Orange slices for everyone!', { a: 'Under-tens cup' }, { ln: 'football' });
+E('child', 'heart', 'The new kid on your football team didn’t know anyone, so you passed to them every time.', { f: 1 }, { ln: 'football' });
+E('child', 'shoe', 'You got new football boots and slept with them on.', { mem: 1 }, { ln: 'football' });
+E('child', 'music', 'Your first music exam! The examiner smiled at the end.', { q: 'Grade 1 music' }, { ln: 'music' });
+E('child', 'music', 'You played “Twinkle Twinkle” forty times in one evening. The dog left the room.', { mem: 1 }, { ln: 'music', w: 1 });
+E('child', 'piano', 'You played at the school concert and didn’t look at your hands once.', { a: 'Concert performer' }, { ln: 'music' });
+E('child', 'heart', 'You made a friend in the orchestra who plays a very big drum.', { f: 1 }, { ln: 'music' });
+E('child', 'church', 'You sang a solo at the Christmas carol service. Gran cried.', { a: 'Carol solo' }, { ln: 'music' });
+E('child', 'fire', 'You learned to tie a reef knot and cook a sausage on a stick.', { q: 'Knots and campfires' }, { ln: 'scouts' });
+E('child', 'tent', 'Scout camp! You found a frog in your welly.', { mem: 1 }, { ln: 'scouts' });
+E('child', 'rosette', 'You earned your astronomy badge by staying up to see the Plough.', { a: 'Astronomy badge' }, { ln: 'scouts' });
+E('child', 'hand', 'Your Scout group cleared the brambles from the old people’s garden.', { d: 'Cleared a garden' }, { ln: 'scouts' });
+E('child', 'mapic', 'You led your patrol home with a compass. Only slightly lost.', { q: 'Map reading' }, { ln: 'scouts' });
+E('child', 'goggles', 'You dived for a rubber brick in your pyjamas and got your lifesaving badge.', { q: 'Lifesaving badge' }, { ln: 'swim' });
+E('child', 'medal', 'Your first swimming gala! You came third and got a bronze ribbon.', { a: 'Gala bronze' }, { ln: 'swim' });
+E('child', 'clock', 'Early-morning training at six o’clock. You fell asleep in maths.', { mem: 1 }, { ln: 'swim', w: 1 });
+E('child', 'heart', 'You and your swimming friend always race to the vending machine.', { f: 1 }, { ln: 'swim' });
+E('child', 'wave', 'You learned butterfly stroke. You look like a very happy dolphin.', { q: 'Butterfly stroke' }, { ln: 'swim' });
+
+E('teen', 'shop', 'Your first pay packet from the Saturday job: real money, in an envelope.', { m: 3 }, { ln: 'saturday' });
+E('teen', 'cup', 'You worked in a café and learned to make a heart in the coffee froth.', { q: 'Coffee froth hearts' }, { ln: 'saturday' });
+E('teen', 'shop', 'A customer was so pleased with your help they wrote to the manager.', { a: 'Star employee' }, { ln: 'saturday' });
+E('teen', 'heart', 'You made friends with everyone on the Saturday shift.', { f: 1 }, { ln: 'saturday' });
+E('teen', 'egg', 'You dropped a whole tray of eggs. The manager laughed, luckily.', { mem: 1 }, { ln: 'saturday', w: 1 });
+E('teen', 'medal', 'You won the county championship! A medal on a ribbon.', { a: 'County champion' }, { ln: 'sport' });
+E('teen', 'plaster', 'You twisted your ankle in training and cheered from the bench all season.', { mem: 1 }, { ln: 'sport', w: 1 });
+E('teen', 'shoe', 'Training before school every day. You got very strong and very hungry.', { q: 'Fitness' }, { ln: 'sport' });
+E('teen', 'heart', 'Your team became your best friends.', { f: 1 }, { ln: 'sport' });
+E('teen', 'bus', 'An away match on a coach. Everyone sang the whole way.', { mem: 1 }, { ln: 'sport' });
+E('teen', 'guitar', 'Your band learned three songs. Well, two and a half.', { q: 'Three chords' }, { ln: 'band' });
+E('teen', 'music', 'Your band played the school talent show and came second to a juggler.', { a: 'Talent show runner-up' }, { ln: 'band' });
+E('teen', 'house', 'The neighbours complained about band practice, so you played them a quiet song.', { d: 'A song for the neighbours' }, { ln: 'band' });
+E('teen', 'heart', 'A new drummer joined the band. They can only play one rhythm, very loudly.', { f: 1 }, { ln: 'band' });
+E('teen', 'tv', 'Your band put a song online and forty people listened. Forty!', { mem: 1 }, { ln: 'band' });
+E('teen', 'mask', 'You got the lead in the school play and remembered all your lines.', { a: 'Lead in the play' }, { ln: 'drama' });
+E('teen', 'mask', 'Your costume ripped on stage. You did the whole scene backwards.', { mem: 1 }, { ln: 'drama', w: 1 });
+E('teen', 'heart', 'The drama club cast became like a family.', { f: 1 }, { ln: 'drama' });
+E('teen', 'paint', 'You painted the scenery for the musical: a whole castle on a bedsheet.', { q: 'Scenery painting' }, { ln: 'drama' });
+E('teen', 'church', 'You did a Christmas show for the care home. Everybody joined in.', { d: 'A show for the care home' }, { ln: 'drama' });
+
+E('later', 'veg', 'Your runner beans climbed right over the shed roof.', { mem: 1 }, { ln: 'garden' });
+E('later', 'rosette', 'Best Garden in the village! The judge loved your gnome.', { a: 'Best Garden' }, { ln: 'garden' });
+E('later', 'bird', 'A wren built a nest in your old watering can.', { mem: 1 }, { ln: 'garden' });
+E('later', 'plant', 'You gave cuttings to everyone in the street. Now every garden has your geraniums.', { d: 'Geraniums for the street' }, { ln: 'garden' });
+E('later', 'sun', 'You sat in your garden with a cup of tea and listened to the bees.', { mem: 1 }, { ln: 'garden' });
+E('later', 'train', 'You crossed Canada on a train and saw a real bear.', { mem: 1 }, { ln: 'travel' });
+E('later', 'boat', 'A cruise round the Norwegian fjords. You played deck quoits with a duke.', { mem: 1, f: 1 }, { ln: 'travel' });
+E('later', 'world', 'You went to Japan and saw the cherry blossom.', { mem: 1 }, { ln: 'travel' });
+E('later', 'camera', 'You filled six albums with holiday photos. Everybody had to look at them.', { a: 'Six photo albums' }, { ln: 'travel' });
+E('later', 'suitcase', 'Your suitcase went to Spain while you went to Portugal.', { mem: 1 }, { ln: 'travel', w: 1 });
+E('later', 'hand', 'You drove people to their hospital appointments every Tuesday.', { d: 'Hospital lifts' }, { ln: 'volunteer' });
+E('later', 'book', 'You helped children with their reading at the primary school.', { d: 'Reading helper' }, { ln: 'volunteer' });
+E('later', 'shop', 'You ran the till at the charity shop and found a very fancy hat.', { f: 1 }, { ln: 'volunteer' });
+E('later', 'hedgehog', 'You helped at the wildlife rescue, feeding baby owls.', { d: 'Fed baby owls' }, { ln: 'volunteer' });
+E('later', 'medal', 'You got a thank-you award from the mayor for all your helping.', { a: 'Mayor’s award' }, { ln: 'volunteer' });
+E('later', 'cap', 'You did a history degree at seventy. You wore the gown to the shops.', { q: 'History degree' }, { ln: 'learn' });
+E('later', 'paint', 'You took watercolour classes and painted the harbour.', { q: 'Watercolours' }, { ln: 'learn' });
+E('later', 'world', 'You learned Italian and ordered a whole dinner without pointing.', { q: 'Italian' }, { ln: 'learn' });
+E('later', 'phone', 'You learned to make computer games. Your first one is about a cat in space.', { q: 'Making games' }, { ln: 'learn' });
+E('later', 'telescope', 'An evening class on the stars. You can name all of Orion now.', { q: 'Astronomy' }, { ln: 'learn' });
+
+// What you did as a child turns up again later.
+E('adult', 'ball', 'You still play five-a-side on Tuesdays, just like at football club.', { f: 1 }, { need: 'football' });
+E('mid', 'ball', 'You coached a children’s football team, in the same shirt colour as your old club.', { d: 'Coached a team' }, { need: 'football' });
+E('adult', 'music', 'You still play the music you learned at lessons. It calms you down after work.', { mem: 1 }, { need: 'music' });
+E('mid', 'music', 'You played in an orchestra at the town hall.', { a: 'Town hall orchestra' }, { need: 'music' });
+E('adult', 'tent', 'Your Scout knots came in handy tying a Christmas tree to the car roof.', { mem: 1 }, { need: 'scouts' });
+E('mid', 'fire', 'You became a Scout leader. Now you cook the sausages.', { d: 'Scout leader' }, { need: 'scouts' });
+E('adult', 'wave', 'All that swimming club paid off: you swam across a lake for charity.', { d: 'Charity lake swim' }, { need: 'swim' });
+E('adult', 'shop', 'You still say “Can I help you?” every time you walk into a shop. Old Saturday-job habits.', { mem: 1 }, { need: 'saturday' });
+E('adult', 'medal', 'You still play your sport on Sundays. Your knees have opinions about it.', { f: 1 }, { need: 'sport' });
+E('adult', 'guitar', 'You found your old band’s demo tape and played it at a party. Everyone danced.', { mem: 1 }, { need: 'band' });
+E('adult', 'mask', 'You joined the amateur dramatics society. Once a drama kid, always a drama kid.', { f: 1 }, { need: 'drama' });
+
+// ---- more of where you live and how you started out ----
+E('adult', 'city', 'You found a rooftop garden in the middle of the city and grew strawberries.', { mem: 1 }, { rg: 'city' });
+E('adult', 'train', 'You got to know the underground map so well you could do it in your sleep.', { q: 'The tube map' }, { rg: 'city' });
+E('adult', 'mask', 'You saw a musical in a theatre with gold seats and a velvet curtain.', { mem: 1 }, { rg: 'city' });
+E('adult', 'bus', 'You learned the name of every bus driver on the number 12.', { f: 1 }, { rg: 'city' });
+E('adult', 'church', 'You joined the bell ringers in the village church tower.', { f: 1 }, { rg: 'village' });
+E('adult', 'cake', 'The village fete: you guessed the weight of the cake and won the cake.', { a: 'Guessed the cake' }, { rg: 'village' });
+E('adult', 'cow', 'The cows got out and walked through the village. You helped herd them home.', { d: 'Herded the cows' }, { rg: 'village' });
+E('adult', 'shop', 'You helped keep the village shop open by working there on Wednesdays.', { d: 'Saved the village shop' }, { rg: 'village' });
+E('adult', 'crab', 'You went crabbing off the pier with bacon on a string.', { mem: 1 }, { rg: 'seaside' });
+E('adult', 'boat', 'You learned to sail a dinghy in the harbour.', { q: 'Sailing' }, { rg: 'seaside' });
+E('adult', 'icecream', 'You tried every flavour at the ice cream parlour on the front. Forty-two.', { a: 'Every flavour' }, { rg: 'seaside' });
+E('adult', 'rain', 'A storm blew the sea right over the promenade. You watched with a hot chocolate.', { mem: 1 }, { rg: 'seaside' });
+E('adult', 'sheep', 'You helped a farmer find a lost sheep in the fog.', { d: 'Found a lost sheep' }, { rg: 'hills' });
+E('adult', 'snowman', 'Snowed in for three days. You built an igloo.', { mem: 1 }, { rg: 'hills' });
+E('adult', 'bird', 'You saw a golden eagle soaring over the valley.', { mem: 1 }, { rg: 'hills' });
+E('adult', 'hill', 'You joined the mountain rescue team as a volunteer.', { d: 'Mountain rescue' }, { rg: 'hills' });
+E('young', 'book', 'You wrote an essay at three in the morning and got your best mark ever.', { q: 'Essay writing' }, { rt: 'uni' });
+E('young', 'pot', 'You lived on beans for a whole term. You are now an expert in beans.', { mem: 1 }, { rt: 'uni', w: 1 });
+E('young', 'heart', 'You met your best friends in your first week at halls.', { f: 1 }, { rt: 'uni' });
+E('young', 'gear', 'You fixed a car engine all by yourself for the first time.', { q: 'Engines' }, { rt: 'apprentice' });
+E('young', 'medal', 'You won Apprentice of the Year!', { a: 'Apprentice of the Year' }, { rt: 'apprentice' });
+E('young', 'heart', 'Your boss showed you a trick she learned forty years ago.', { f: 1 }, { rt: 'apprentice' });
+E('young', 'coin', 'You saved enough for a holiday from your very own wages.', { m: 3 }, { rt: 'work' });
+E('young', 'rosette', 'Employee of the Month! Your photo went up by the kettle.', { a: 'Employee of the Month' }, { rt: 'work' });
+E('young', 'clock', 'You worked the night shift and saw the sun come up over the car park.', { mem: 1 }, { rt: 'work' });
+E('young', 'hill', 'You trekked to a lake high in the mountains of Peru.', { mem: 1 }, { rt: 'gap' });
+E('young', 'boat', 'You worked on a boat in Greece, tying ropes and eating olives.', { m: 2, mem: 1 }, { rt: 'gap' });
+E('young', 'paw', 'You helped at an elephant sanctuary and got sprayed with water.', { d: 'Helped the elephants' }, { rt: 'gap' });
+
 // Things that cost money and can't be helped. Each has a small upside.
 var EXPENSES = [];
-function X(s, i, t, cost, fx, x) { EXPENSES.push(Object.assign({ id: 'x' + EXPENSES.length, s: s, i: i, t: t, fx: Object.assign({ m: -cost }, fx || {}) }, x || {})); }
+function X(s, i, t, cost, fx, x) { EXPENSES.push(Object.assign({ id: hid('x', t), s: s, i: i, t: t, fx: Object.assign({ m: -cost }, fx || {}) }, x || {})); }
 X('child', 'coin', 'You dropped your pocket money down a drain.', 1);
 X('child', 'book', 'A library fine for a very, very overdue dinosaur book.', 1);
 X('child', 'ball', 'You kicked a ball through the greenhouse. You paid from your piggy bank.', 1);
@@ -1166,6 +1523,106 @@ X('grown', 'bill', 'You sent your tax form in late. A fine, and a lesson.', 2);
 X('grown', 'glasses', 'New glasses. You sat on the old ones.', 2);
 X('grown', 'plaster', 'You broke your leg skiing down a very small hill.', 2, { mem: 1 }, { need: 'skied' });
 X('grown', 'house', 'The house needed a new fence after the storm.', 3, {}, { need: 'home' });
+
+X('child', 'icecream', 'You dropped your ice cream on the pavement. A dog was very happy.', 1);
+X('child', 'shoe', 'You grew out of your wellies again.', 1);
+X('child', 'gift', 'A present for your best friend’s birthday: a jumbo pack of stickers.', 1, { f: 1 });
+X('child', 'cake', 'You spent your pocket money on sweets and felt a bit sick.', 1, { mem: 1 });
+X('teen', 'scissors', 'A proper haircut for the school photo.', 1);
+X('teen', 'music', 'Tickets for a concert. Worth every penny.', 2, { mem: 1 });
+X('teen', 'glasses', 'You sat on your sunglasses on the first day of the holidays.', 1);
+X('teen', 'bike', 'A puncture on the way to school. A new inner tube.', 1, { q: 'Fixing punctures' });
+X('teen', 'shoe', 'Your trainers fell apart in PE.', 2);
+X('young', 'house', 'The deposit for your first flat.', 3);
+X('young', 'bus', 'A month of bus tickets to work.', 2);
+X('young', 'phone', 'Your phone bill had a surprise on it.', 2);
+X('young', 'cake', 'You bought a cake for everyone at work on your birthday.', 1, { f: 1 });
+X('young', 'car', 'A new tyre after a pothole the size of a pond.', 2, {}, { need: 'car' });
+X('grown', 'veg', 'The weekly food shop went up again.', 2);
+X('grown', 'car', 'The car needed new brakes. Better safe than sorry.', 3, {}, { need: 'car' });
+X('grown', 'house', 'A new boiler at last. Hot water every morning!', 4, { mem: 1 }, { need: 'home' });
+X('grown', 'kids', 'A school trip, a school uniform and a school disco, all in one week.', 3, {}, { need: 'kids' });
+X('grown', 'kids', 'Swimming lessons for the children. They loved them.', 2, {}, { need: 'kids' });
+X('grown', 'tooth', 'Braces for the children. Very shiny smiles.', 3, {}, { need: 'kids' });
+X('grown', 'dog', 'Dog food, a new lead and a squeaky toy that lasted ten minutes.', 1, {}, { need: 'dog' });
+X('grown', 'rain', 'Storm damage: three tiles off the roof.', 3, {}, { need: 'home' });
+X('grown', 'shop', 'The fridge stopped working. The ice lollies all melted at once.', 3);
+X('grown', 'gift', 'Christmas presents for the whole family.', 3, { mem: 1 });
+X('grown', 'scissors', 'A cut and colour at the hairdresser.', 1);
+X('grown', 'train', 'The train fares went up. Again.', 2);
+X('grown', 'wrench', 'The washing machine made a noise like a helicopter and stopped.', 3);
+X('grown', 'cat', 'Cat flea treatment. The cat was outraged.', 1, {}, { need: 'cat' });
+X('grown', 'bolt', 'You left the heating on all holiday.', 2);
+X('grown', 'pot', 'You burned the bottom out of your favourite pan.', 1);
+X('later', 'glasses', 'New hearing aids. You can hear the birds again.', 2, { mem: 1 });
+X('later', 'house', 'A stairlift. You ride it like a fairground ride.', 3);
+X('later', 'gift', 'Birthday money for every grandchild.', 3, { mem: 1 }, { need: 'kids' });
+
+// More things to buy, contests, good turns, holidays and days out.
+// Those lists are made further down, so this runs once they exist.
+function moreContent() {
+Object.assign(THINGS, {
+  scooter: { n: 'Scooter', p: 2, i: 'skate', st: 'kid', t: 'A scooter with flashing wheels.' },
+  chessset: { n: 'Chess set', p: 1, i: 'chess', st: 'any', t: 'A chess set with heavy wooden pieces.' },
+  camera: { n: 'Camera', p: 3, i: 'camera', st: 'big', t: 'A camera. You photographed every sunset for a month.' },
+  bread: { n: 'Bread maker', p: 2, i: 'bread', st: 'big', t: 'A bread maker. The house smells wonderful every morning.' },
+  hut: { n: 'Beach hut', p: 10, i: 'cottage', st: 'big', t: 'A beach hut painted blue, with a kettle and two deckchairs.' }
+});
+E('grown', 'camera', 'You entered your best photo in the village show and came second.', { a: 'Photo runner-up' }, { need: 'camera' });
+E('grown', 'cottage', 'Tea in your beach hut, watching the waves roll in.', { mem: 1 }, { need: 'hut' });
+E('grown', 'bread', 'You gave a warm loaf from your bread maker to the new neighbours.', { d: 'Bread for the neighbours', f: 1 }, { need: 'bread' });
+E('kid', 'chess', 'You played chess with your new set every evening and finally won a game.', { q: 'Chess' }, { need: 'chessset' });
+RIVALS.push(
+  { s: 'kid', i: 'egg', t: 'The egg-and-spoon race!', a: 'Egg and Spoon Champion' },
+  { s: 'kid', i: 'chess', t: 'A chess match at lunchtime club.', a: 'Lunchtime Chess Champion' },
+  { s: 'kid', i: 'kite', t: 'Who can skim a stone furthest across the lake?', a: 'Stone Skimming Champion' },
+  { s: 'any', i: 'chicken', t: 'Best-dressed pet at the fun day.', a: 'Best-Dressed Pet' },
+  { s: 'any', i: 'jam', t: 'Jam-making contest at the village show.', a: 'Best Jam' },
+  { s: 'grown', i: 'chips', t: 'Who can eat the hottest curry at the curry house?', a: 'Hottest Curry Eater' },
+  { s: 'grown', i: 'hand', t: 'Tug of war at the village fete.', a: 'Tug of War Winner' },
+  { s: 'old', i: 'wool', t: 'Who can knit the longest scarf in a week?', a: 'Longest Scarf' },
+  { s: 'old', i: 'quiz', t: 'The crossword race in the Sunday paper.', a: 'Crossword Champion' },
+  { s: 'any', i: 'sunflower', t: 'Who can grow the tallest sunflower?', a: 'Tallest Sunflower' },
+  { s: 'any', i: 'veg', t: 'Pumpkin carving for Halloween.', a: 'Best Pumpkin' },
+  { s: 'teen', i: 'music', t: 'The school talent show!', a: 'Talent Show Winner' }
+);
+DEEDS.push(
+  { s: 'any', n: 'Feed the birds', i: 'bird', t: 'You put out seed for the birds all winter.' },
+  { s: 'kid', n: 'Tidy your room', i: 'house', t: 'You tidied your room without being asked. Your mum checked your temperature.' },
+  { s: 'kid', n: 'Help a younger child', i: 'kids', t: 'You helped a little one in reception tie their shoelaces.' },
+  { s: 'teen grown', n: 'Give up your seat', i: 'bus', t: 'You gave up your seat on the bus to a lady with a lot of shopping.' },
+  { s: 'grown', n: 'Give blood', i: 'drop', t: 'You gave blood and had two biscuits.' },
+  { s: 'grown', n: 'Shovel the snow', i: 'snowman', t: 'You cleared the snow from the old people’s paths.' },
+  { s: 'grown old', n: 'Visit a lonely neighbour', i: 'cup', t: 'You popped in for a cup of tea with your neighbour who lives alone.' },
+  { s: 'any', n: 'Return a lost dog', i: 'dog', p: 0, t: 'You found a lost dog and took it home. Its family hugged you.' },
+  { s: 'old', n: 'Teach a skill', i: 'saw', t: 'You taught a teenager how to fix a wobbly table.' },
+  { s: 'teen grown', n: 'Run for charity', i: 'shoe', p: 1, t: 'You ran a fun run dressed as a carrot for charity.' }
+);
+CAUSES.push({ n: 'The air ambulance', p: 3, i: 'plane' }, { n: 'The donkey sanctuary', p: 2, i: 'paw' }, { n: 'The library', p: 1, i: 'book' });
+HOLS.push(
+  { n: 'Northumberland castles', p: 4, i: 'castle', t: 'Castles on the Northumberland coast, and a picnic on the sand.' },
+  { n: 'The Norfolk Broads', p: 4, i: 'boat', t: 'A boat on the Norfolk Broads, with herons on every bank.' },
+  { n: 'A Welsh steam railway', p: 3, i: 'train', t: 'A steam railway through the Welsh mountains.' },
+  { n: 'Iceland', p: 9, i: 'snowman', t: 'Iceland: geysers, glaciers and a hot outdoor pool in the snow.' },
+  { n: 'A Greek island', p: 7, i: 'sun', t: 'A Greek island with white houses and the bluest sea.' },
+  { n: 'The Scilly Isles', p: 6, i: 'wave', t: 'The Scilly Isles: white sand and puffins.' }
+);
+DAYS.push(
+  { n: 'The aquarium', p: 1, i: 'fish', t: 'The aquarium: a shark swam right over your head.' },
+  { n: 'Pick your own', p: 1, i: 'veg', t: 'Pick-your-own strawberries. You ate most of them.' },
+  { n: 'Steam fair', p: 1, i: 'train', t: 'A steam fair with a merry-go-round and toffee apples.' },
+  { n: 'The science museum', p: 0, i: 'flask', t: 'The science museum: you made your hair stand on end.' },
+  { n: 'Panto', p: 2, i: 'mask', t: 'The pantomime! Oh no it isn’t! Oh yes it is!' }
+);
+MEET.child.push('at a birthday party, under the table', 'on holiday, at the rock pools', 'at Beavers. You both lost your woggle');
+MEET.teen.push('at the bus stop in the rain', 'on a school trip', 'at the library, both reaching for the same book');
+MEET.young.push('at a pub quiz', 'at a wedding, on the dance floor', 'in the launderette');
+MEET.adult.push('at the dog park', 'at the swimming pool', 'at a fireworks display');
+MEET.mid.push('at a book club', 'at the tennis club');
+MEET.later.push('at the garden centre café', 'at tai chi in the park');
+BORN.push('You were born on Christmas Eve, the best present of all.', 'You were born on a sunny morning and yawned at everybody.',
+  'You were born in a hurry, in the back of a taxi.', 'You were born with a full head of hair, which stuck straight up.');
+}
 
 // Meeting people. The name is picked from NAMES; the how depends on age.
 var NAMES = ['Alfie', 'Isla', 'Oliver', 'Harry', 'Freya', 'George', 'Rhys', 'Morag', 'Lily', 'Chloe', 'Eilidh',
@@ -1308,6 +1765,230 @@ var JOBS = {
   ranger: { n: 'Park ranger', pay: 4, i: 'tree', r: 'gap' }, musician: { n: 'Musician', pay: 3, i: 'guitar', r: 'gap' },
   zookeeper: { n: 'Zookeeper', pay: 4, i: 'paw', r: 'gap' }, pilot: { n: 'Pilot', pay: 7, i: 'plane', r: 'gap uni' }
 };
+Object.assign(JOBS, {
+  dentist: { n: 'Dentist', pay: 7, i: 'tooth', r: 'uni' }, astronaut: { n: 'Astronaut', pay: 8, i: 'telescope', r: 'uni' },
+  archaeologist: { n: 'Archaeologist', pay: 5, i: 'dino', r: 'uni gap' }, forecaster: { n: 'Weather forecaster', pay: 5, i: 'sun', r: 'uni' },
+  programmer: { n: 'Programmer', pay: 6, i: 'phone', r: 'uni' }, midwife: { n: 'Midwife', pay: 5, i: 'baby', r: 'uni' },
+  physio: { n: 'Physio', pay: 5, i: 'plaster', r: 'uni' }, translator: { n: 'Translator', pay: 5, i: 'world', r: 'uni gap' },
+  baker: { n: 'Baker', pay: 4, i: 'bread', r: 'apprentice work' }, florist: { n: 'Florist', pay: 4, i: 'sunflower', r: 'apprentice' },
+  tailor: { n: 'Tailor', pay: 4, i: 'wool', r: 'apprentice' }, bricklayer: { n: 'Bricklayer', pay: 5, i: 'bricks', r: 'apprentice' },
+  traindriver: { n: 'Train driver', pay: 6, i: 'train', r: 'apprentice work' }, boatbuilder: { n: 'Boat builder', pay: 5, i: 'boat', r: 'apprentice' },
+  groomer: { n: 'Dog groomer', pay: 4, i: 'dog', r: 'apprentice' }, beekeeper: { n: 'Beekeeper', pay: 4, i: 'jam', r: 'apprentice gap' },
+  thatcher: { n: 'Thatcher', pay: 5, i: 'cottage', r: 'apprentice' }, blacksmith: { n: 'Blacksmith', pay: 5, i: 'fire', r: 'apprentice' },
+  police: { n: 'Police officer', pay: 5, i: 'bell', r: 'work' }, lifeguard: { n: 'Lifeguard', pay: 4, i: 'wave', r: 'work gap' },
+  windows: { n: 'Window cleaner', pay: 3, i: 'bucket', r: 'work' }, icecream: { n: 'Ice cream seller', pay: 3, i: 'icecream', r: 'work' },
+  fisher: { n: 'Fisher', pay: 4, i: 'fish', r: 'work' }, bins: { n: 'Bin collector', pay: 4, i: 'van', r: 'work' },
+  nursery: { n: 'Nursery worker', pay: 4, i: 'kids', r: 'work apprentice' }, carer: { n: 'Carer', pay: 4, i: 'heart', r: 'work' },
+  chippy: { n: 'Chip shop owner', pay: 4, i: 'chips', r: 'work' }, milk: { n: 'Milkman', pay: 3, i: 'cow', r: 'work' },
+  ski: { n: 'Ski instructor', pay: 4, i: 'snowman', r: 'gap' }, diver: { n: 'Diving instructor', pay: 4, i: 'goggles', r: 'gap' },
+  actor: { n: 'Actor', pay: 3, i: 'mask', r: 'gap work' }, author: { n: 'Author', pay: 4, i: 'book', r: 'gap uni' },
+  mountain: { n: 'Mountain guide', pay: 4, i: 'hill', r: 'gap' }, filmmaker: { n: 'Wildlife film-maker', pay: 5, i: 'bird', r: 'gap uni' }
+});
+// A few days at work for every job. They turn up on event squares and
+// on pay days, for whoever does that job.
+function J(job, i, t, fx, x) { E('grown', i, t, fx, Object.assign({ jb: job }, x || {})); }
+J('doctor', 'steth', 'A little boy swallowed a marble. You got it back, and he asked to keep it.', { mem: 1 });
+J('doctor', 'clock', 'A night shift so busy you ate your sandwich standing up at four in the morning.', { m: 2 }, { w: 1 });
+J('doctor', 'heart', 'A patient you looked after years ago sent you a thank-you card.', { mem: 1 });
+J('vet', 'paw', 'You took a thorn out of a sheepdog’s paw. He licked your ear.', { mem: 1 });
+J('vet', 'cow', 'You helped a cow have twin calves in the middle of the night.', { a: 'Twin calves' });
+J('vet', 'rabbit', 'A rabbit came in for its nails and bit you, very politely.', { mem: 1 }, { w: 1 });
+J('teacher', 'apple', 'Your class all passed their exams. They gave you a mug that says Best Teacher.', { a: 'Best Teacher mug' });
+J('teacher', 'school', 'A school trip to the zoo. You counted thirty heads every five minutes.', { mem: 1 });
+J('teacher', 'envelope', 'A former pupil wrote to say you made them love books.', { mem: 1 });
+J('scientist', 'flask', 'Your experiment finally worked after two hundred tries!', { a: 'A discovery' });
+J('scientist', 'fire', 'An experiment went fizz, then bang. Your eyebrows grew back.', { mem: 1 }, { w: 1 });
+J('scientist', 'newspaper', 'Your discovery was in the newspaper, with a slightly odd photo of you.', { a: 'In the paper' });
+J('architect', 'ruler', 'A building you designed opened, with a ribbon and big scissors.', { a: 'Your own building' });
+J('architect', 'house', 'You designed a house shaped like a boat for a retired sailor.', { mem: 1 });
+J('architect', 'bricks', 'Your model of a library fell over just as the client arrived.', { mem: 1 }, { w: 1 });
+J('lawyer', 'scales', 'You helped a family keep their home. They brought you a cake.', { d: 'Kept a family’s home' });
+J('lawyer', 'book', 'You read a contract so long it had its own index.', { q: 'Very long contracts' }, { w: 1 });
+J('lawyer', 'rosette', 'You won a big case and everyone in the office clapped.', { a: 'Won the case' });
+J('journalist', 'newspaper', 'Your story was on the front page!', { a: 'Front page' });
+J('journalist', 'phone', 'You interviewed a famous footballer, who was much shorter than on telly.', { mem: 1 });
+J('journalist', 'rain', 'You reported on a storm from the beach and got blown into the sea.', { mem: 1 }, { w: 1 });
+J('librarian', 'book', 'You found a letter from 1912 tucked inside an old book.', { mem: 1 });
+J('librarian', 'kids', 'Story time had so many children they sat on the bookshelves.', { mem: 1 });
+J('librarian', 'heart', 'You helped an old man learn to send emails to his grandchildren.', { d: 'Taught emails', f: 1 });
+J('nurse', 'medic', 'You held a scared patient’s hand all night. In the morning they were much better.', { d: 'Held a hand all night' });
+J('nurse', 'cake', 'A grateful family brought in the biggest tin of chocolates you have ever seen.', { mem: 1 });
+J('nurse', 'clock', 'A twelve-hour shift and you walked eleven miles without leaving the ward.', { m: 2 });
+J('pharmacist', 'pill', 'You spotted that two medicines shouldn’t be mixed, and kept someone safe.', { d: 'Kept a patient safe' });
+J('pharmacist', 'shop', 'You knew every regular by name, and their dog’s name.', { f: 1 });
+J('pharmacist', 'drop', 'You sold so much cough syrup in January the shelves were bare.', { m: 2 });
+J('engineer', 'gear', 'You designed a bridge that sways only very slightly in the wind.', { a: 'A bridge of your own' });
+J('engineer', 'bolt', 'You fixed the power at the hospital in a storm.', { d: 'Kept the lights on' });
+J('engineer', 'ruler', 'You measured twice and cut once. Nearly always.', { q: 'Measuring twice' });
+J('plumber', 'wrench', 'You found a goldfish living in a water tank and rehomed him in a pond.', { mem: 1 });
+J('plumber', 'drop', 'A pipe burst all over you. You laughed so much the customer did too.', { f: 1 }, { w: 1 });
+J('plumber', 'house', 'You fitted a new bathroom for an old lady for free.', { d: 'A free bathroom' });
+J('electrician', 'bolt', 'You put up the Christmas lights on the high street.', { d: 'Christmas lights' });
+J('electrician', 'candle', 'A power cut on your street: everyone knocked on your door.', { f: 1 });
+J('electrician', 'phone', 'You wired a whole new school. Every light came on first time.', { a: 'First-time lights' });
+J('chef', 'chefhat', 'A food critic loved your soup and wrote about it in the paper.', { a: 'Five-star soup' });
+J('chef', 'fire', 'You set fire to a pancake on purpose. Then once by accident.', { mem: 1 }, { w: 1 });
+J('chef', 'cake', 'You made a birthday cake shaped like a tractor for a farmer’s ninetieth.', { mem: 1 });
+J('mechanic', 'car', 'You got an old lady’s 1960s car running again. She drove it to the seaside.', { d: 'Fixed a classic car' });
+J('mechanic', 'wrench', 'You found a family of mice living in a car engine.', { mem: 1 });
+J('mechanic', 'bus', 'You fixed the school bus just in time for the trip.', { d: 'Fixed the school bus' });
+J('carpenter', 'saw', 'You made a rocking horse for a little girl’s birthday.', { d: 'A rocking horse' });
+J('carpenter', 'tree', 'You built a treehouse with a rope ladder and a letterbox.', { a: 'A grand treehouse' });
+J('carpenter', 'plaster', 'You hammered your thumb. It was purple for a week.', { mem: 1 }, { w: 1 });
+J('hairdresser', 'scissors', 'You cut the hair of a bride, her mum and her gran on the same morning.', { mem: 1 });
+J('hairdresser', 'heart', 'Your customers tell you everything. You keep every secret.', { f: 1 });
+J('hairdresser', 'star', 'You won a hairdressing competition with a hairdo shaped like a swan.', { a: 'Swan hairdo' });
+J('gardener', 'plant', 'You planted a garden for the hospital, so patients could sit outside.', { d: 'A hospital garden' });
+J('gardener', 'squirrel', 'A squirrel dug up every bulb you planted. You planted them again.', { mem: 1 }, { w: 1 });
+J('gardener', 'rosette', 'A garden you made won a gold medal at the flower show.', { a: 'Flower show gold' });
+J('shop', 'shop', 'You stacked the beans in a pyramid. The manager took a photo.', { a: 'Bean pyramid' });
+J('shop', 'heart', 'A regular customer brings you a biscuit every Friday.', { f: 1 });
+J('shop', 'coin', 'You found a lost wallet and the owner gave you a reward.', { m: 3, d: 'Returned a wallet' });
+J('busdriver', 'bus', 'You drove a coach full of grannies to Blackpool. They sang the whole way.', { mem: 1 });
+J('busdriver', 'heart', 'You waited for a girl running for the bus. She bakes you cookies now.', { f: 1 });
+J('busdriver', 'snowman', 'You were the only bus out in the snow and got everyone home.', { d: 'Got everyone home' });
+J('postie', 'envelope', 'You delivered a letter to the right house with only “Mrs Jones, the blue door” on it.', { a: 'Detective postie' });
+J('postie', 'dog', 'A dog chased you round the estate. Now you carry biscuits.', { mem: 1 }, { w: 1 });
+J('postie', 'xmas', 'Christmas post: you carried a sack so heavy you walked like a penguin.', { m: 2 });
+J('builder', 'hardhat', 'You built a house from the ground up. A family moved in that summer.', { a: 'Built a house' });
+J('builder', 'bricks', 'You found an old coin under the floorboards.', { m: 2 });
+J('builder', 'sun', 'You laid bricks all summer and got a very strange suntan.', { mem: 1 }, { w: 1 });
+J('farmer', 'tractor', 'Harvest! You worked until midnight with the tractor lights on.', { m: 3 });
+J('farmer', 'sheep', 'Lambing season: you bottle-fed a lamb in your kitchen.', { mem: 1 });
+J('farmer', 'veg', 'Your farm opened for pick-your-own strawberries. Children ate more than they picked.', { m: 2 });
+J('cafe', 'cup', 'Your café was in a newspaper list of the best cafés in the county.', { a: 'Best café list' });
+J('cafe', 'cake', 'You made a cake so popular people queued down the street.', { m: 3 });
+J('cafe', 'heart', 'You gave free soup to anyone who needed it on cold days.', { d: 'Free soup' });
+J('driver', 'van', 'You delivered a hundred parcels in a day and knew where every gate was.', { m: 2 });
+J('driver', 'dog', 'Every dog on your round knows your van and wags.', { f: 'Every dog on your round' });
+J('driver', 'gift', 'You delivered a surprise birthday present and got invited to the party.', { mem: 1 });
+J('lollipop', 'lollipop', 'You helped three generations of the same family across the road.', { mem: 1 });
+J('lollipop', 'rain', 'A whole term of rain. You never missed a morning.', { a: 'Never missed a day' });
+J('lollipop', 'heart', 'The children made you a giant card when you had your birthday.', { f: 1 });
+J('firefighter', 'fire', 'You put out a barn fire and saved all the horses.', { d: 'Saved the horses' });
+J('firefighter', 'cat', 'You rescued a cat from a tree. It was very ungrateful.', { mem: 1 }, { w: 1 });
+J('firefighter', 'school', 'You showed a class round the fire engine and let them squirt the hose.', { d: 'Fire engine visit' });
+J('guide', 'mapic', 'You showed a coach party round a castle and told them all the ghost stories.', { mem: 1 });
+J('guide', 'world', 'You learned to say “this way please” in nine languages.', { q: 'Nine languages' });
+J('guide', 'umbrella', 'You led forty people through the rain, holding a yellow umbrella up high.', { m: 2 });
+J('photographer', 'camera', 'You photographed a wedding where the dog was the ring bearer.', { mem: 1 });
+J('photographer', 'bird', 'Your photo of a puffin with a beak full of fish won a prize.', { a: 'Puffin prize' });
+J('photographer', 'rain', 'The bride fell in the fountain. You took the best photo of your life.', { mem: 1 }, { w: 1 });
+J('ranger', 'tree', 'You led a night walk to see the badgers.', { mem: 1 });
+J('ranger', 'hand', 'You rebuilt a stone wall that had fallen down in the storm.', { d: 'Rebuilt a wall' });
+J('ranger', 'bird', 'You counted the rare birds on the marsh and found two more than last year.', { a: 'Rare bird count' });
+J('musician', 'guitar', 'You played a concert in the park and a hundred people danced.', { a: 'Concert in the park' });
+J('musician', 'music', 'Your song was played on the radio. Your mum rang everyone.', { a: 'On the radio' });
+J('musician', 'rain', 'You played a wedding in a marquee in a gale. The marquee nearly flew.', { m: 2 }, { w: 1 });
+J('zookeeper', 'paw', 'You hand-fed a baby meerkat with a tiny bottle.', { mem: 1 });
+J('zookeeper', 'fish', 'Feeding time for the penguins: they all queued up nicely.', { mem: 1 });
+J('zookeeper', 'heart', 'The giraffe likes you best. She leans down to say hello.', { f: 'Gertie the giraffe' });
+J('pilot', 'plane', 'You landed a jumbo jet in a storm so gently nobody spilled their tea.', { a: 'Smooth landing' });
+J('pilot', 'sunrise', 'You flew over the Alps at sunrise.', { mem: 1 });
+J('pilot', 'world', 'You had breakfast in London, lunch in Rome and tea in Madrid.', { mem: 1 });
+J('dentist', 'tooth', 'A child was so brave they got two stickers.', { mem: 1 });
+J('dentist', 'cake', 'You gave a talk at a school about brushing. They gave you a cake. Oh dear.', { mem: 1 }, { w: 1 });
+J('dentist', 'heart', 'You helped a patient who was very frightened of dentists. Now they smile all the time.', { d: 'A brave patient' });
+J('astronaut', 'telescope', 'You floated in space and saw the whole of Britain under a cloud.', { a: 'Went to space' });
+J('astronaut', 'world', 'You waved at your family from the space station as it went over.', { mem: 1 });
+J('astronaut', 'cup', 'You tried to drink tea in space. It floated off in a wobbly bubble.', { mem: 1 }, { w: 1 });
+J('archaeologist', 'dino', 'You dug up a Viking comb on a wet Tuesday.', { a: 'Viking comb' });
+J('archaeologist', 'castle', 'You found the foundations of a lost castle under a car park.', { a: 'A lost castle' });
+J('archaeologist', 'rain', 'Three weeks of digging in the rain. You found one button.', { mem: 1 }, { w: 1 });
+J('forecaster', 'sun', 'You forecast sunshine for the village fete, and you were right!', { a: 'Spot-on forecast' });
+J('forecaster', 'rain', 'You forecast sunshine and it poured. You got a lot of letters.', { mem: 1 }, { w: 1 });
+J('forecaster', 'tv', 'You did the weather on telly in front of a giant map.', { a: 'On the telly' });
+J('programmer', 'phone', 'You made an app that tells you when the bus is coming.', { a: 'Your own app' });
+J('programmer', 'bolt', 'You found a bug at two in the morning. It was a missing comma.', { mem: 1 }, { w: 1 });
+J('programmer', 'school', 'You taught a coding club at the primary school.', { d: 'Coding club' });
+J('midwife', 'baby', 'You helped deliver triplets! Three tiny babies, all yelling.', { a: 'Triplets' });
+J('midwife', 'car', 'A baby arrived in the back of a taxi, with you there to help.', { mem: 1 });
+J('midwife', 'heart', 'A family named their baby after you.', { mem: 1 });
+J('physio', 'plaster', 'You helped a footballer walk again after a bad injury.', { d: 'Helped someone walk again' });
+J('physio', 'shoe', 'Your patient ran a marathon a year after breaking both legs.', { mem: 1 });
+J('physio', 'ball', 'You worked for a rugby team for a season. Lots of ice packs.', { m: 2 });
+J('translator', 'world', 'You translated for a prime minister. You didn’t sneeze once.', { a: 'Translated for a prime minister' });
+J('translator', 'book', 'You translated a children’s book so more children could read it.', { mem: 1 });
+J('translator', 'phone', 'You helped a lost family at the airport find their way.', { d: 'Helped a lost family' });
+J('baker', 'bread', 'You got up at four every morning. The whole street smells of your bread.', { m: 2 });
+J('baker', 'cake', 'Your sausage rolls won the county pie prize.', { a: 'County pie prize' });
+J('baker', 'pot', 'You forgot the sugar in a whole batch of buns. Very healthy buns.', { mem: 1 }, { w: 1 });
+J('florist', 'sunflower', 'You made the flowers for a royal visit.', { a: 'Royal flowers' });
+J('florist', 'heart', 'A shy man bought roses every week for the lady at number nine. Now they’re married.', { mem: 1 });
+J('florist', 'drop', 'You did flowers for a wedding in a downpour. The flowers loved it.', { m: 2 }, { w: 1 });
+J('tailor', 'wool', 'You made a suit for a wedding and it fitted perfectly first time.', { a: 'Perfect fit' });
+J('tailor', 'scissors', 'You mended a teddy bear for a crying child.', { d: 'Mended a teddy' });
+J('tailor', 'mask', 'You made all the costumes for the town pantomime.', { mem: 1 });
+J('bricklayer', 'bricks', 'You built a garden wall so straight a spirit level smiled.', { a: 'Straightest wall' });
+J('bricklayer', 'house', 'You built an extension so a granny could live with her family.', { d: 'A room for Granny' });
+J('bricklayer', 'rain', 'It rained every day for a month. You learned a lot of card games in the van.', { mem: 1 }, { w: 1 });
+J('traindriver', 'train', 'You drove the steam train at the heritage railway for a special day.', { a: 'Drove a steam train' });
+J('traindriver', 'sunrise', 'The first train of the morning, along the coast, with the sun coming up.', { mem: 1 });
+J('traindriver', 'cow', 'Cows on the line! You waited until they’d all wandered off.', { mem: 1 }, { w: 1 });
+J('boatbuilder', 'boat', 'You launched a boat you built from scratch. It floated!', { a: 'Launched a boat' });
+J('boatbuilder', 'saw', 'You restored a lifeboat from 1920.', { d: 'Restored a lifeboat' });
+J('boatbuilder', 'wave', 'You fell off the slipway into the harbour, holding a paintbrush.', { mem: 1 }, { w: 1 });
+J('groomer', 'dog', 'A poodle left looking like a cloud. Its owner cried with joy.', { mem: 1 });
+J('groomer', 'drop', 'A sheepdog shook itself dry all over you. Twice.', { mem: 1 }, { w: 1 });
+J('groomer', 'rosette', 'A dog you groomed won Best in Show.', { a: 'Best in Show groomer' });
+J('beekeeper', 'jam', 'Your honey won first prize at the county show.', { a: 'Prize honey' });
+J('beekeeper', 'sunflower', 'Your bees made lavender honey that tastes like summer.', { m: 2 });
+J('beekeeper', 'plaster', 'A bee went up your sleeve. It didn’t end well for either of you.', { mem: 1 }, { w: 1 });
+J('thatcher', 'cottage', 'You put a new straw roof on a 400-year-old cottage.', { a: 'A 400-year-old roof' });
+J('thatcher', 'bird', 'You made a little straw pheasant on top of the roof, your signature.', { mem: 1 });
+J('thatcher', 'sun', 'A whole summer up on the roofs, looking out over the countryside.', { m: 2 });
+J('blacksmith', 'fire', 'You made a gate with swirls of iron like ivy.', { a: 'Iron gate' });
+J('blacksmith', 'paw', 'You shod a giant carthorse who leaned on you the whole time.', { mem: 1 });
+J('blacksmith', 'gift', 'You made horseshoes for luck for every wedding in the village.', { d: 'Lucky horseshoes' });
+J('police', 'bell', 'You found a lost little girl at the fair and got her home.', { d: 'Found a lost child' });
+J('police', 'duck', 'You stopped the traffic so a mother duck and her ducklings could cross.', { d: 'Duck crossing' });
+J('police', 'medal', 'You got a commendation for bravery.', { a: 'Bravery commendation' });
+J('lifeguard', 'wave', 'You pulled a swimmer out of a rip current. They sent flowers.', { d: 'Saved a swimmer' });
+J('lifeguard', 'sun', 'A whole summer on the beach, keeping everyone safe.', { m: 2 });
+J('lifeguard', 'crab', 'A crab pinched your toe on duty. Very undignified.', { mem: 1 }, { w: 1 });
+J('windows', 'bucket', 'You cleaned the windows of the whole high street in one day.', { m: 2 });
+J('windows', 'cat', 'A cat sat inside every window you cleaned and watched you.', { mem: 1 });
+J('windows', 'heart', 'You know everyone in town and everyone knows you.', { f: 1 });
+J('icecream', 'icecream', 'The hottest day ever: the queue went round the park twice.', { m: 3 });
+J('icecream', 'music', 'Your van plays a tune that every child in town knows by heart.', { mem: 1 });
+J('icecream', 'rain', 'A whole wet week. You ate your own stock.', { mem: 1 }, { w: 1 });
+J('fisher', 'fish', 'A huge catch! The whole harbour came to see.', { m: 3 });
+J('fisher', 'boat', 'Fog came down at sea and you found your way home by the lighthouse.', { mem: 1 });
+J('fisher', 'bird', 'A seagull rides on your boat every day. You call him Admiral.', { f: 'Admiral the seagull' });
+J('bins', 'van', 'The children on your round wave at the bin lorry every week.', { mem: 1 });
+J('bins', 'gift', 'At Christmas the whole street left you tins of biscuits.', { mem: 1 });
+J('bins', 'rings', 'You found a wedding ring in a bin bag and gave it back.', { d: 'Returned a lost ring' });
+J('nursery', 'kids', 'A child said your name as their first word. Well, nearly.', { mem: 1 });
+J('nursery', 'paint', 'Finger painting day. Everyone was painted, including you.', { mem: 1 }, { w: 1 });
+J('nursery', 'heart', 'The children made you a crown for your birthday.', { f: 1 });
+J('carer', 'heart', 'You helped a lady of a hundred to make her famous scones again.', { d: 'Scones with Edna' });
+J('carer', 'music', 'You sang old songs together and a man who rarely spoke sang every word.', { mem: 1 });
+J('carer', 'cup', 'Hundreds of cups of tea, and every one made just right.', { m: 2 });
+J('chippy', 'chips', 'Your fish and chips won Best Chippy in Britain!', { a: 'Best Chippy in Britain' });
+J('chippy', 'fish', 'You gave free chips to the lifeboat crew after a rescue.', { d: 'Chips for the lifeboat crew' });
+J('chippy', 'bird', 'A seagull stole a whole fish from the counter.', { mem: 1 }, { w: 1 });
+J('milk', 'cow', 'You deliver milk before sunrise and see foxes every morning.', { mem: 1 });
+J('milk', 'house', 'You noticed an old man hadn’t taken in his milk, and got him help just in time.', { d: 'Checked on a neighbour' });
+J('milk', 'xmas', 'At Christmas the whole round left you cards and a bottle of something.', { m: 2 });
+J('ski', 'snowman', 'You taught a five-year-old to ski. She overtook you by Thursday.', { mem: 1 });
+J('ski', 'hill', 'You skied down the mountain at sunrise before anyone else was up.', { mem: 1 });
+J('ski', 'plaster', 'You slipped on ice in the car park. Not even on the slopes.', { mem: 1 }, { w: 1 });
+J('diver', 'fish', 'You swam with a turtle the size of a table.', { mem: 1 });
+J('diver', 'goggles', 'You taught a nervous diver to breathe slowly. Now they dive every week.', { d: 'A brave diver' });
+J('diver', 'crab', 'You cleaned plastic from a coral reef.', { d: 'Cleaned the reef' });
+J('actor', 'mask', 'You got a part in a play in the West End!', { a: 'West End' });
+J('actor', 'tv', 'You were on telly as “Man in Queue”. One line.', { a: 'On the telly' });
+J('actor', 'bread', 'Between parts you worked in a bakery, practising accents on the customers.', { m: 2 });
+J('author', 'book', 'Your book came out and you signed copies in a real bookshop.', { a: 'Book signing' });
+J('author', 'school', 'You visited a school and the children asked if you were rich. You are not.', { mem: 1 });
+J('author', 'envelope', 'A child wrote to say your book was their favourite ever.', { mem: 1 });
+J('mountain', 'hill', 'You led a group to the top of a mountain and they all cheered.', { m: 2 });
+J('mountain', 'rain', 'Fog came down on the summit and you got everyone safely home.', { d: 'Safe home in the fog' });
+J('mountain', 'bird', 'An eagle flew right past the group at eye level.', { mem: 1 });
+J('filmmaker', 'bird', 'You waited six weeks in a hide to film a kingfisher. It was worth it.', { a: 'Kingfisher film' });
+J('filmmaker', 'tv', 'Your film about badgers was on telly on a Sunday night.', { a: 'Your film on telly' });
+J('filmmaker', 'rain', 'A bear sat on your camera. The camera did not survive.', { mem: 1 }, { w: 1 });
+
 var ROUTES = {
   uni: { n: 'University', i: 'cap', t: 'Off to university, with a box of pans and a lot of pot noodles.' },
   apprentice: { n: 'Apprenticeship', i: 'wrench', t: 'An apprenticeship: learning a trade and getting paid for it.' },
@@ -1331,6 +2012,7 @@ var GIFTS = [
 ];
 var BORN = ['You were born on a rainy Tuesday.', 'You were born at three in the morning, loudly.', 'You arrived a week late, like a bus.',
   'You were born. Everyone said you had Grandad’s nose.', 'You were born in the middle of a thunderstorm. Very dramatic.'];
+moreContent();
 
 // ====================================================================
 // The board.
@@ -1371,18 +2053,42 @@ var KIND = {
   shop: { c: '#7ab8ee', i: 'bag' }, friend: { c: '#f59ab0', i: 'heart' }, deed: { c: '#5fc9b8', i: 'hand' },
   rival: { c: '#f6a23a', i: 'rosette' }
 };
-var STOPI = { born: 'baby', school: 'school', job: 'briefcase', home: 'signpost', family: 'rings', midlife: 'sunrise', retire: 'bench' };
+var STOPI = { club: 'signpost', teen: 'signpost', later: 'signpost', born: 'baby', school: 'school', job: 'briefcase', home: 'signpost', family: 'rings', midlife: 'sunrise', retire: 'bench' };
 var LANEROAD = {
   uni: ['#ddd3f2', '#a598c8'], apprentice: ['#f6dcb4', '#c49a62'], work: ['#e6e4de', '#a8a49a'], gap: ['#cfe8f6', '#86b4cf'],
   city: [REGIONS.city.road, REGIONS.city.edge], village: [REGIONS.village.road, REGIONS.village.edge],
   seaside: [REGIONS.seaside.road, REGIONS.seaside.edge], hills: [REGIONS.hills.road, REGIONS.hills.edge]
 };
 var LANEI = { uni: 'cap', apprentice: 'wrench', work: 'briefcase', gap: 'plane', city: 'city', village: 'cottage', seaside: 'wave', hills: 'hill' };
-var LENGTHS = { short: 0.6, medium: 1, long: 1.4 };
+// The little forks: an after-school club, something for the teenage
+// years, and what to do with retirement. Unlike the big stops they
+// don't stop you. Land on the signpost and you choose; walk past it
+// and the road chooses for you.
+var SOFT = {
+  club: { a0: 6.4, a1: 10.6, lanes: [
+    ['football', 'Football club', 'ball', 'Football club on Saturdays, in a shirt three sizes too big.', ['#e3efd2', '#8fb86a']],
+    ['music', 'Music lessons', 'music', 'Music lessons after school. The neighbours were very patient.', ['#f3dcef', '#c08ab8']],
+    ['scouts', 'Scouts', 'tent', 'You joined the Scouts: knots, campfires and a great many badges.', ['#e9e1c9', '#a99768']],
+    ['swim', 'Swimming club', 'goggles', 'Swimming club, twice a week, smelling of chlorine.', ['#d3ecf6', '#7fb6cf']]] },
+  teen: { a0: 14, a1: 17.4, lanes: [
+    ['saturday', 'A Saturday job', 'shop', 'A Saturday job! Your own money, and a name badge.', ['#f6e2c4', '#c9a26c']],
+    ['sport', 'Sport', 'medal', 'Sport: early mornings, muddy kit and a team that needed you.', ['#dff0d2', '#7fb05f']],
+    ['band', 'A band', 'guitar', 'You started a band in the garage. It was very loud.', ['#e6dcf4', '#9a86c6']],
+    ['drama', 'Drama', 'mask', 'Drama club: costumes, lines to learn and a lot of jazz hands.', ['#f6d9d6', '#cf8a80']]] },
+  later: { a0: 60, a1: 66, lanes: [
+    ['garden', 'Gardening', 'plant', 'Time for the garden at last: seeds, a shed and a comfy chair.', ['#dcefd0', '#7fae5f']],
+    ['travel', 'Travelling', 'suitcase', 'You dusted off the suitcase. Off to see the world!', ['#d8e8f6', '#86a8cf']],
+    ['volunteer', 'Helping out', 'hand', 'You signed up to help out wherever you were needed.', ['#d5f0ea', '#5fb5a5']],
+    ['learn', 'Learning', 'book', 'Back to learning, just for the fun of it.', ['#ece3f6', '#a08ac6']]] }
+};
+Object.keys(SOFT).forEach(function (k) { SOFT[k].lanes.forEach(function (L) { LANEI[L[0]] = L[2]; LANEROAD[L[0]] = L[4]; }); });
 
 var BOARD = null;
-function buildBoard(seed, len) {
-  var r = rng(seed), f = LENGTHS[len] || 1, nodes = [], s = 0, prev = null;
+// f stretches every stretch of road: 1 is about 95 squares from birth
+// to retirement, along any one path.
+function buildBoard(seed, f) {
+  var r = rng(seed), nodes = [], s = 0, prev = null;
+  f = f || 1;
   function cnt(x) { return Math.max(3, Math.round(x * f)); }
   function add(n) { n.id = nodes.length; n.next = []; nodes.push(n); return n; }
   function link(a, b) { a.next.push(b.id); }
@@ -1438,18 +2144,27 @@ function buildBoard(seed, len) {
     later: { event: 4.5, friend: 1.5, shop: 1.3, deed: 1.4, rival: 1, expense: 1.2 }
   };
 
+  function soft(key, n, w, payEvery) {
+    var S0 = SOFT[key], fs = put({ kind: 'stop', stop: key, soft: 1, fk: key, age: S0.a0 });
+    var rk = kinds(1, w, 0)[0];
+    fork(fs, S0.lanes.map(function (L) { return { key: L[0], n: n, kinds: kinds(n, w, payEvery) }; }), S0.a0 + 0.2, S0.a1, { kind: rk === 'pay' ? 'event' : rk });
+  }
+
   put({ kind: 'stop', stop: 'born', age: 0 });
-  var nc = cnt(22), nb = Math.round(nc * 0.55);
-  section(nb, 0.6, 10.5, kinds(nb, W.child));
-  section(nc - nb, 11, 17.5, kinds(nc - nb, W.teen));
-  var st = put({ kind: 'stop', stop: 'school', age: 18 });
+  var nb = cnt(9);
+  section(nb, 0.6, 6.1, kinds(nb, W.child));
+  soft('club', cnt(7), W.child);
+  var nt = cnt(5);
+  section(nt, 11, 13.7, kinds(nt, W.teen));
+  soft('teen', cnt(6), W.teen);
+  var st = put({ kind: 'stop', stop: 'school', age: 18, fk: 'route' });
   fork(st, [['uni', 8], ['apprentice', 7], ['work', 5], ['gap', 7]].map(function (d) {
     var n = cnt(d[1]);
     return { key: d[0], n: n, kinds: kinds(n, W.young, 4), extra: { route: d[0] } };
   }), 18.4, 22, { kind: 'stop', stop: 'job' });
   var ny = cnt(9);
   section(ny, 22.5, 27, kinds(ny, W.young, 4));
-  var hs = put({ kind: 'stop', stop: 'home', age: 27.5 });
+  var hs = put({ kind: 'stop', stop: 'home', age: 27.5, fk: 'region' });
   var nr = cnt(16), fi = Math.max(2, Math.round(nr * 0.3));
   fork(hs, ['city', 'village', 'hills', 'seaside'].map(function (k) {
     var ks = kinds(nr, W.adult, 4);
@@ -1458,8 +2173,9 @@ function buildBoard(seed, len) {
   }), 28, 46, { kind: 'stop', stop: 'midlife' });
   var nm = cnt(10);
   section(nm, 46.5, 57.5, kinds(nm, W.adult, 4));
-  var nl = cnt(10);
-  section(nl, 58, 66, kinds(nl, W.later, 4));
+  var nl = cnt(4);
+  section(nl, 58, 59.6, kinds(nl, W.later, 4));
+  soft('later', cnt(7), W.later, 4);
   put({ kind: 'stop', stop: 'retire', age: 67 });
 
   var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
@@ -1655,7 +2371,10 @@ function drawBoard(B) {
   s = '';
   B.nodes.forEach(function (n) {
     s += '<g transform="translate(' + f1(n.x) + ' ' + f1(n.y) + ')">';
-    if (n.kind === 'stop') {
+    if (n.soft) {
+      s += '<ellipse cx="0" cy="11" rx="42" ry="13" fill="rgba(0,0,0,.16)"/><circle r="39" fill="#5fc9b8" stroke="#fff" stroke-width="6"/><circle r="28" fill="#fffdf6"/>' +
+        '<g transform="translate(-21 -21) scale(.875)">' + iconInner('signpost') + '</g>';
+    } else if (n.kind === 'stop') {
       s += '<ellipse cx="0" cy="13" rx="50" ry="15" fill="rgba(0,0,0,.18)"/><path d="M36 -10V-70" stroke="#8a5a3c" stroke-width="5" stroke-linecap="round"/><path d="M36 -70l30 10-30 10z" fill="#e2483d" stroke="#8a3d32" stroke-width="2" stroke-linejoin="round"/>' +
         '<circle r="47" fill="#ffd34d" stroke="#fff" stroke-width="6"/><circle r="50" fill="none" stroke="#e0a82e" stroke-width="3"/><circle r="36" fill="#fffdf6"/>' +
         '<g transform="translate(-27 -27) scale(1.125)">' + iconInner(STOPI[n.stop]) + '</g>';
@@ -1921,7 +2640,7 @@ function newPlayer(c, i) {
     name: (c.name || '').trim() || ('Player ' + (i + 1)), look: c.look, node: 0, age: 0, money: 0,
     home: null, things: [], pets: [], mem: [], friends: [], deeds: [], quals: [], ach: [],
     partner: null, kids: [], job: null, raise: 0, route: null, region: null, retired: false,
-    story: [], seen: {}, hist: [0], flags: {}
+    story: [], seen: {}, hist: [0], flags: {}, picks: {}
   };
 }
 function has(p, need) {
@@ -2150,9 +2869,10 @@ function updateWalker(dt) {
   w.a.x = x; w.a.y = y; w.a.vel = 999;
   if (w.t >= 1) { walker = null; w.cb(); }
 }
+function pickOf(p, fk) { return fk === 'route' ? p.route : fk === 'region' ? p.region : (p.picks || {})[fk]; }
 function nextNode(p, n) {
   if (n.lanes) {
-    var id = n.lanes[n.stop === 'school' ? p.route : p.region];
+    var id = n.lanes[pickOf(p, n.fk)];
     if (id == null) { id = n.lanes[Object.keys(n.lanes)[0]]; }
     return BOARD.nodes[id];
   }
@@ -2160,7 +2880,9 @@ function nextNode(p, n) {
 }
 function walkOn(p, steps) {
   if (!live()) { return; }
-  var a = actorOf(p), n = BOARD.nodes[p.node], nx = nextNode(p, n);
+  var a = actorOf(p), n = BOARD.nodes[p.node];
+  if (n.soft && !pickOf(p, n.fk)) { choosePick(p, n.fk, pick(SOFT[n.fk].lanes)[0]); }
+  var nx = nextNode(p, n);
   if (!nx) { land(p, n); return; }
   walkEdge(a, BOARD.edges[n.id + '>' + nx.id], function () {
     if (!live()) { return; }
@@ -2171,10 +2893,19 @@ function walkOn(p, steps) {
     renderHUD();
     var left = steps - 1;
     // Big squares stop you, however far you spun.
-    if (nx.kind === 'stop' || left <= 0) { setTimeout(function () { land(p, nx); }, reduced ? 120 : 320); return; }
+    if ((nx.kind === 'stop' && !nx.soft) || left <= 0) { setTimeout(function () { land(p, nx); }, reduced ? 120 : 320); return; }
     if (nx.kind === 'pay') { payDay(p); }
     walkOn(p, left);
   });
+}
+// A little fork's lane, chosen or not. It is remembered as a flag too,
+// so later life can look back on it (your old football club, the band).
+function choosePick(p, fk, key) {
+  var L = SOFT[fk].lanes.filter(function (x) { return x[0] === key; })[0];
+  p.picks = p.picks || {};
+  p.picks[fk] = key; p.flags[key] = 1;
+  tell(p, L[2], L[3]);
+  return L;
 }
 function payDay(p) {
   var amt = payOf(p);
@@ -2216,7 +2947,7 @@ $('mapbtn').addEventListener('click', function () { initAudio(); overview = !ove
 // it locks the moment it starts.
 // --------------------------------------------------------------------
 var Spin = (function () {
-  var box = $('spin'), rot = 0, anim = null, armed = false, cb = null, wheel, hub, face, sx = 0, sy = 0, st = 0;
+  var box = $('spin'), rot = 0, anim = null, armed = false, cb = null, wts = null, wheel, hub, face, sx = 0, sy = 0, st = 0;
   var SEG = ['#e2483d', '#f29a2e', '#f2c230', '#7cc35f', '#2f9bb3', '#3d6fd1', '#8a5bd1', '#e05a9c', '#5fc9b8', '#f59ab0'];
   var s = '<svg viewBox="-150 -150 300 300" aria-hidden="true"><circle r="146" fill="#fffaf0" stroke="#3b3346" stroke-width="5"/><g class="wheel">';
   for (var i = 0; i < 10; i++) {
@@ -2234,7 +2965,12 @@ var Spin = (function () {
     armed = false;
     box.classList.remove('ready');
     initAudio(); SFX.spin();
-    var n = 1 + Math.floor(Math.random() * 10), target = -(n - 1) * 36;
+    var n = 1 + Math.floor(Math.random() * 10), target;
+    if (wts) {
+      var tot = wts.reduce(function (a, b) { return a + b; }, 0), x = Math.random() * tot;
+      for (n = 1; n < 10; n++) { x -= wts[n - 1]; if (x <= 0) { break; } }
+    }
+    target = -(n - 1) * 36;
     var turns = reduced ? 1 : 3 + Math.round(power * 2);
     var delta = (((target - rot) % 360) + 360) % 360;
     anim = { from: rot, to: rot + turns * 360 + delta, t: 0, dur: reduced ? 0.6 : 2.3 + power * 0.7, n: n, seg: Math.floor((rot + 18) / 36) };
@@ -2250,7 +2986,8 @@ var Spin = (function () {
     go(clamp(dist / dt * 0.7, 0, 1));
   });
   return {
-    arm: function (p, fn) {
+    arm: function (p, fn, w) {
+      wts = w || null;
       var col = p.look.col, d = DIM[stageOf(p.age)], sz = d.r * 3.1;
       hub.setAttribute('fill', light(col)); hub.setAttribute('stroke', col);
       face.innerHTML = '<svg x="-34" y="-34" width="68" height="68" viewBox="' + f1(-sz / 2) + ' ' + f1(d.hy - sz * 0.45) + ' ' + f1(sz) + ' ' + f1(sz) + '">' + person(p.look, stageOf(p.age)) + '</svg>';
@@ -2369,7 +3106,7 @@ function openCard(o) {
       if (op.sub) { h('span', 'sub', bt, op.sub); }
       if (op.price != null) { h('span', 'pr', bt, op.price ? '£' + op.price : 'Free'); }
       bt.dataset.off = op.off ? '1' : '';
-      bt.addEventListener('click', function () { if (bt.disabled) { return; } lockAll(); SFX.pop(); op.fn(); });
+      bt.addEventListener('click', function () { if (bt.disabled) { return; } if (!op.keep) { lockAll(); } SFX.pop(); op.fn(); });
       btns.push(bt);
     });
   }
@@ -2388,6 +3125,78 @@ function openCard(o) {
 function closeCard() { veil.className = ''; clear(veil); }
 
 // --------------------------------------------------------------------
+// Pace. The game is asked to last so many minutes. The board is built
+// about the right length for that, and then the spinner is quietly
+// weighted: running late, bigger numbers come up more often (the
+// little stops get walked past); running early, smaller ones, so there
+// is time to land on more. Every number stays possible, and the big
+// stops still stop everyone, so nothing is ever skipped that matters.
+// Only the turn spinner is weighted, never a contest or a choice wheel.
+// --------------------------------------------------------------------
+var TURN0 = 20;           // seconds a turn is guessed to take, until some have been timed
+// Squares left along a player's road, cut at each stop that halts
+// everyone. An unchosen fork is counted along its first lane.
+function pathSegs(B, p, from) {
+  var n = B.nodes[from], segs = [], run = 0, guard = 0;
+  while (n && guard++ < 3000) {
+    var nx = n.lanes ? B.nodes[n.lanes[pickOf(p, n.fk)] != null ? n.lanes[pickOf(p, n.fk)] : n.lanes[Object.keys(n.lanes)[0]]] : (n.next.length ? B.nodes[n.next[0]] : null);
+    if (!nx) { break; }
+    run++;
+    if (nx.kind === 'stop' && !nx.soft) { segs.push(run); run = 0; }
+    n = nx;
+  }
+  if (run) { segs.push(run); }
+  return segs;
+}
+// Spins needed to cover the segments at an average spin of m: each
+// stop wastes about half a spin.
+function turnsAt(segs, m) { return segs.reduce(function (a, L) { return a + L / m + 0.5; }, 0); }
+// How long a board to build for this many minutes and players.
+function boardFactor(seed, mins, np) {
+  var want = mins * 60 / (TURN0 * np), lo = 0.6, hi = 2.6, dummy = { picks: {} };
+  function turns(f) { return turnsAt(pathSegs(buildBoard(seed, f), dummy, 0), 5.5); }
+  if (turns(hi) <= want) { return hi; }
+  if (turns(lo) >= want) { return lo; }
+  for (var i = 0; i < 8; i++) { var mid = (lo + hi) / 2; if (turns(mid) < want) { lo = mid; } else { hi = mid; } }
+  return Math.round((lo + hi) * 50) / 100;
+}
+// The average spin this player needs to retire on time.
+function paceMean(p) {
+  var unit = (TURN0 * 4 + Gm.played) / (4 + (Gm.units || 0));
+  var act = Gm.players.filter(function (q) { return !q.retired; }).length, ret = Gm.players.length - act;
+  var R = (Gm.mins * 60 - Gm.played) / (unit * (act + 0.4 * ret));
+  var segs = pathSegs(BOARD, p, p.node), sum = segs.reduce(function (a, b) { return a + b; }, 0);
+  if (!sum) { return 5.5; }
+  var avail = R - 0.5 * segs.length, m = avail > 0.4 ? sum / avail : 9;
+  // Early on the timing is mostly a guess, so lean on it gently.
+  var conf = clamp(0.35 + (Gm.units || 0) / 10, 0, 1);
+  return clamp(5.5 + (clamp(m, 2.6, 8.5) - 5.5) * conf, 2.6, 8.5);
+}
+// Ten weights with the given average: a smooth tilt one way or the
+// other, with a tenth spread evenly so no number ever vanishes.
+function tiltWeights(m) {
+  if (Math.abs(m - 5.5) < 0.15) { return null; }
+  function w(th) {
+    var e = [], z = 0, k;
+    for (k = 1; k <= 10; k++) { e.push(Math.exp(th * (k - 5.5))); z += e[k - 1]; }
+    return e.map(function (v) { return 0.9 * v / z + 0.01; });
+  }
+  function mean(a) { return a.reduce(function (s, v, i) { return s + v * (i + 1); }, 0); }
+  var lo = -3, hi = 3;
+  for (var i = 0; i < 40; i++) { var mid = (lo + hi) / 2; if (mean(w(mid)) < m) { lo = mid; } else { hi = mid; } }
+  return w((lo + hi) / 2);
+}
+// Only time someone is actually playing counts: a pause for tea counts
+// as 45 seconds at most.
+var lastAct = 0, lastClock = 0;
+function tickClock(now) {
+  var d = lastClock ? (now - lastClock) / 1000 : 0;
+  lastClock = now;
+  if (Gm && live() && !document.hidden && now - lastAct < 45000) { Gm.played = (Gm.played || 0) + Math.min(d, 1); }
+}
+['pointerdown', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { lastAct = performance.now(); }, true); });
+
+// --------------------------------------------------------------------
 // Turns.
 // --------------------------------------------------------------------
 function startTurn() {
@@ -2397,6 +3206,7 @@ function startTurn() {
   var p = cur();
   renderHUD();
   save();
+  Gm.tw = p.retired ? 0.4 : 1;
   if (p.retired) { phase = 'gift'; Spin.disarm(); retiredTurn(p); return; }
   phase = 'spin';
   renderHUD();
@@ -2407,10 +3217,11 @@ function startTurn() {
     overview = false; syncMap();
     floatText(p, String(n), '#3b3346');
     setTimeout(function () { walkOn(p, n); }, reduced ? 100 : 500);
-  });
+  }, tiltWeights(paceMean(p)));
 }
 function endTurn() {
   if (!live()) { return; }
+  Gm.units = (Gm.units || 0) + (Gm.tw || 1);
   phase = 'between';
   closeCard();
   renderHUD();
@@ -2430,34 +3241,67 @@ function land(p, n) {
 function eligible(list, p, n) {
   var stg = stageKey(p.age);
   var out = list.filter(function (e) {
-    return stageMatch(e.s, stg) && (!e.rt || (e.rt === p.route && !!n.route)) && (!e.rg || e.rg === n.region) && (!e.need || has(p, e.need));
+    return stageMatch(e.s, stg) && (!e.rt || (e.rt === p.route && !!n.route)) && (!e.rg || e.rg === n.region) &&
+      (!e.ln || e.ln === n.lk) && (!e.jb || e.jb === p.job) && (!e.need || has(p, e.need)) && (!e.not || !has(p, e.not));
   });
-  return out.length ? out : list.filter(function (e) { return stageMatch(e.s, stg) && !e.rt && !e.rg && !e.need; });
+  return out.length ? out : list.filter(function (e) { return stageMatch(e.s, stg) && !e.rt && !e.rg && !e.ln && !e.jb && !e.need; });
 }
-// Something not seen before, if possible; the local and personal ones
-// (this route, this place, your dog) are more likely than the general.
+// Something nobody has had this game, if possible, and better still
+// something not seen in the last few games. The local and personal
+// ones (this lane, this place, your job, your dog) are more likely
+// than the general, and the next part of a story most likely of all.
+function evWeight(e) {
+  if (e.k) { return 10; }
+  if (e.ln) { return 8; }
+  if (e.jb) { return 5; }
+  return (e.rt || e.rg || e.need) ? 3 : 1;
+}
 function chooseEv(list, p) {
-  var fresh = list.filter(function (e) { return !p.seen[e.id]; }), pool = fresh.length ? fresh : list;
-  var w = pool.map(function (e) { return (e.rt || e.rg || e.need) ? 3 : 1; }), t = w.reduce(function (a, b) { return a + b; }, 0), x = Math.random() * t;
+  var gs = Gm.seen || {};
+  var pool = list.filter(function (e) { return !p.seen[e.id] && !gs[e.id]; });
+  if (!pool.length) { pool = list.filter(function (e) { return !p.seen[e.id]; }); }
+  if (!pool.length) { pool = list; }
+  var w = pool.map(function (e) {
+    var g = SEEN.ids[e.id], old = g != null && g !== Gm.gno && Gm.gno - g <= 3;
+    return evWeight(e) * (old ? 0.12 : 1);
+  });
+  var t = w.reduce(function (a, b) { return a + b; }, 0), x = Math.random() * t;
   for (var i = 0; i < pool.length; i++) { x -= w[i]; if (x <= 0) { return pool[i]; } }
   return pool[0];
+}
+function markSeen(p, e) {
+  p.seen[e.id] = 1;
+  (Gm.seen = Gm.seen || {})[e.id] = 1;
+  SEEN.ids[e.id] = Gm.gno;
+  storeSeen();
 }
 function landPay(p) {
   var amt = payOf(p) + 1;
   p.money += amt;
   floatText(p, '+£' + amt);
+  // A pay day at work often comes with a day at work.
+  var jobEv = p.job && Math.random() < 0.6 ? EVENTS.filter(function (e) { return e.jb === p.job && !p.seen[e.id]; }) : [];
+  if (jobEv.length) {
+    var ev = chooseEv(jobEv, p);
+    markSeen(p, ev);
+    var r = apply(p, ev.fx, ev.t, ev.i);
+    r.chips.unshift({ i: 'coin', t: '+£' + amt });
+    renderHUD();
+    openCard({ p: p, icon: ev.i, title: payName(p), text: ev.t, chips: r.chips, note: r.note, ok: endTurn, sound: 'coin' });
+    return;
+  }
   renderHUD();
   openCard({ p: p, icon: 'coin', title: payName(p), text: p.job ? 'And a little bonus for landing on it.' : 'Plus a bit extra for landing on it.', chips: [{ i: 'coin', t: '+£' + amt }], ok: endTurn, sound: 'coin' });
 }
 function landEvent(p, n) {
   var ev = chooseEv(eligible(EVENTS, p, n), p);
-  p.seen[ev.id] = 1;
+  markSeen(p, ev);
   var r = apply(p, ev.fx, ev.t, ev.i);
   openCard({ p: p, icon: ev.i, text: ev.t, chips: r.chips, note: r.note, ok: endTurn, sound: (ev.w || ev.fx.m < 0) ? 'wry' : (r.chips.length ? 'good' : 'card') });
 }
 function landExpense(p, n) {
   var ex = chooseEv(eligible(EXPENSES, p, n), p);
-  p.seen[ex.id] = 1;
+  markSeen(p, ex);
   var r = apply(p, ex.fx, ex.t, ex.i);
   openCard({ p: p, icon: ex.i, text: ex.t, chips: r.chips, note: r.note, ok: endTurn, sound: 'wry' });
 }
@@ -2594,6 +3438,104 @@ function duel(p, q, npc, rv) {
   }
 }
 
+// --------------------------------------------------------------------
+// Ranked choices. For a job, settling down and children you don't
+// simply choose: you put the options in order (tap them 1, 2, 3; tap
+// again to take one back), and a wheel with slices of 50, 30 and 20
+// per cent, or 70 and 30 for two, decides. With as many places as
+// options, the last one fills itself in. The ranking locks the moment
+// the wheel appears, and the wheel spins once.
+// --------------------------------------------------------------------
+var RANKPCT = { 2: [70, 30], 3: [50, 30, 20] };
+var RANKCOL = ['#7cc35f', '#f2c230', '#f29a2e'];
+function rankCard(o) {
+  var need = Math.min(o.need || 3, o.opts.length), order = [], done = false, bts = [], slotEls = [];
+  var slots = h('div', 'rslots');
+  for (var i = 0; i < need; i++) {
+    var sl = h('div', 'rslot', slots);
+    sl.style.setProperty('--rc', RANKCOL[i]);
+    h('b', '', sl, String(i + 1));
+    slotEls.push(h('div', 'ri', sl));
+  }
+  function sync() {
+    bts.forEach(function (b, j) {
+      var k = order.indexOf(j), bd = b.querySelector('.rk');
+      bd.textContent = k >= 0 ? String(k + 1) : '';
+      bd.style.background = k >= 0 ? RANKCOL[k] : '';
+      b.classList.toggle('ranked', k >= 0);
+    });
+    slotEls.forEach(function (s, k) { s.innerHTML = order[k] != null ? iconSVG(o.opts[order[k]].icon) : ''; });
+  }
+  function tap(j) {
+    if (done) { return; }
+    var k = order.indexOf(j);
+    if (k >= 0) { order.splice(k, 1); } else if (order.length < need) { order.push(j); }
+    if (need === o.opts.length && order.length === need - 1) {
+      for (var q = 0; q < o.opts.length; q++) { if (order.indexOf(q) < 0) { order.push(q); break; } }
+    }
+    sync();
+    if (order.length === need) {
+      done = true;
+      bts.forEach(function (b) { b.disabled = true; });
+      setTimeout(function () { if (live()) { wheelCard(o, order.slice(), RANKPCT[need]); } }, reduced ? 250 : 800);
+    }
+  }
+  var c = openCard({
+    p: o.p, icon: o.icon, title: o.title, body: slots, sound: o.sound,
+    opts: o.opts.map(function (op, j) { return { icon: op.icon, label: op.label, sub: op.sub, keep: 1, fn: function () { tap(j); } }; })
+  });
+  bts = [].slice.call(c.querySelectorAll('.opt'));
+  bts.forEach(function (b) { h('span', 'rk', b); });
+}
+function wheelCard(o, order, pct) {
+  var body = h('div', 'rwheel'), a = -90, s = '', starts = [], spun = false, ready = false;
+  order.forEach(function (oi, k) {
+    var sw = pct[k] * 3.6, r0 = a * Math.PI / 180, r1 = (a + sw) * Math.PI / 180, rm = (a + sw / 2) * Math.PI / 180;
+    starts.push(a + 90);
+    s += '<path d="M0 0L' + f1(134 * Math.cos(r0)) + ' ' + f1(134 * Math.sin(r0)) + 'A134 134 0 ' + (sw > 180 ? 1 : 0) + ' 1 ' + f1(134 * Math.cos(r1)) + ' ' + f1(134 * Math.sin(r1)) + 'Z" fill="' + RANKCOL[k] + '" stroke="#fff" stroke-width="4"/>';
+    var ix = 84 * Math.cos(rm), iy = 84 * Math.sin(rm) - 8;
+    s += '<circle cx="' + f1(ix) + '" cy="' + f1(iy) + '" r="27" fill="#fffdf6"/><g transform="translate(' + f1(ix - 21) + ' ' + f1(iy - 21) + ') scale(.875)">' + iconInner(o.opts[oi].icon) + '</g>' +
+      '<text x="' + f1(ix) + '" y="' + f1(iy + 44) + '" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" stroke="#3b3346" stroke-width="4" paint-order="stroke" font-family="ui-rounded, Segoe UI, sans-serif">' + pct[k] + '%</text>';
+    a += sw;
+  });
+  var bt = h('button', 'rwb', body);
+  bt.type = 'button'; bt.setAttribute('aria-label', 'Spin');
+  bt.innerHTML = '<svg viewBox="-150 -150 300 300" aria-hidden="true"><circle r="146" fill="#fffaf0" stroke="#3b3346" stroke-width="5"/><g class="wh">' + s + '</g>' +
+    '<circle r="20" fill="#fff" stroke="#3b3346" stroke-width="5"/><path d="M-19 -149L19 -149L0 -112Z" fill="#3b3346" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+  var leg = h('div', 'rleg', body), rows = [];
+  order.forEach(function (oi, k) {
+    var row = h('div', '', leg);
+    var b = h('b', '', row, String(k + 1)); b.style.background = RANKCOL[k];
+    row.insertAdjacentHTML('beforeend', iconSVG(o.opts[oi].icon));
+    h('span', '', row, o.opts[oi].label + ' · ' + pct[k] + '%');
+    rows.push(row);
+  });
+  openCard({ p: o.p, icon: null, title: o.title, body: body, sound: 'card' });
+  var wh = bt.querySelector('.wh');
+  setTimeout(function () { ready = true; bt.classList.add('ready'); }, 600);
+  bt.addEventListener('click', function () {
+    if (!ready || spun) { return; }
+    spun = true; bt.classList.remove('ready');
+    initAudio(); SFX.spin();
+    var x = Math.random() * 100, k = 0;
+    while (k < pct.length - 1 && x >= pct[k]) { x -= pct[k]; k++; }
+    var phi = starts[k] + pct[k] * 3.6 * (0.2 + 0.6 * Math.random());
+    var turns = reduced ? 1 : 4, to = turns * 360 + (360 - phi) % 360, dur = reduced ? 0.6 : 2.8, t0 = 0, lastSeg = 0;
+    function step(t) {
+      if (!t0) { t0 = t; }
+      var u = Math.min(1, (t - t0) / 1000 / dur), e = 1 - Math.pow(1 - u, 3), rot = to * e;
+      wh.setAttribute('transform', 'rotate(' + f1(rot) + ')');
+      var sg = Math.floor(rot / 30);
+      if (sg !== lastSeg) { lastSeg = sg; SFX.tick(); }
+      if (u < 1) { requestAnimationFrame(step); return; }
+      rows[k].classList.add('win');
+      SFX.fanfare();
+      setTimeout(function () { if (live()) { o.opts[order[k]].fn(); } }, reduced ? 500 : 1300);
+    }
+    requestAnimationFrame(step);
+  });
+}
+
 function offerJobs(p, route, not, done) {
   var ks = Object.keys(JOBS).filter(function (k) {
     if (k === not) { return false; }
@@ -2601,8 +3543,8 @@ function offerJobs(p, route, not, done) {
     var rs = JOBS[k].r.split(' ');
     return rs.indexOf(route) >= 0 || (route === 'gap' && rs.indexOf('work') >= 0);
   });
-  openCard({
-    p: p, icon: 'briefcase', title: 'Which job?', opts: shuffle(ks).slice(0, 3).map(function (k) {
+  rankCard({
+    p: p, icon: 'briefcase', title: 'Which job?', need: 3, opts: shuffle(ks).slice(0, 3).map(function (k) {
       var J = JOBS[k];
       return {
         icon: J.i, label: J.n, sub: '£' + J.pay + ' each pay day', fn: function () {
@@ -2632,8 +3574,8 @@ function addKids(p, n, adopt) {
   openCard({ p: p, icon: adopt ? 'kidheart' : n === 1 ? 'baby' : 'kids', text: t, chips: r.chips, ok: endTurn, sound: 'good' });
 }
 function kidsCard(p) {
-  openCard({
-    p: p, icon: 'kids', title: 'Children?', opts: [
+  rankCard({
+    p: p, icon: 'kids', title: 'Children?', need: 3, opts: [
       { icon: 'nope', label: 'No children', fn: function () { var t = 'No children: lots of lie-ins, and the most fun grown-up at every birthday party.'; tell(p, 'sofa', t); openCard({ p: p, icon: 'sofa', text: t, ok: endTurn }); } },
       { icon: 'baby', label: 'One child', fn: function () { addKids(p, 1, false); } },
       { icon: 'kids', label: 'Two children', fn: function () { addKids(p, 2, false); } },
@@ -2657,7 +3599,16 @@ function wedding(p) {
 }
 
 // The big squares, where everyone stops.
+function softStop(p, n) {
+  if (pickOf(p, n.fk)) { endTurn(); return; }
+  openCard({
+    p: p, icon: 'signpost', opts: SOFT[n.fk].lanes.map(function (L) {
+      return { icon: L[2], label: L[1], fn: function () { choosePick(p, n.fk, L[0]); openCard({ p: p, icon: L[2], text: L[3], ok: endTurn, sound: 'good' }); } };
+    })
+  });
+}
 var STOPS = {
+  club: softStop, teen: softStop, later: softStop,
   school: function (p) {
     var t = 'You finished school with your GCSEs and a shirt covered in signatures.', r = apply(p, { q: 'GCSEs' }, t, 'school');
     openCard({
@@ -2691,8 +3642,8 @@ var STOPS = {
     });
   },
   family: function (p) {
-    openCard({
-      p: p, icon: 'rings', title: 'Settle down?', opts: [
+    rankCard({
+      p: p, icon: 'rings', title: 'Settle down?', need: 2, opts: [
         { icon: 'couple', label: 'With someone special', fn: function () { wedding(p); } },
         { icon: 'nope', label: 'Not for me', fn: function () { tell(p, 'star', 'You decided to stay single, and liked it.'); kidsCard(p); } }
       ]
@@ -2871,6 +3822,8 @@ function showTitle(mode) {
   clear(t); t.className = 'open';
   h('h1', '', t, 'All Walks of Life');
   var sv = load(SAVE);
+  // A game saved before the board changed shape can't be carried on.
+  if (sv && sv.v !== 2) { store(SAVE, null); sv = null; }
   if (mode !== 'cast' && sv && sv.players && !sv.over) {
     var box = h('div', 'resume', t), faces = h('div', 'faces', box);
     sv.players.forEach(function (p) {
@@ -2905,6 +3858,19 @@ function showTitle(mode) {
     ad.innerHTML = iconSVG('plus');
     ad.addEventListener('click', function () { initAudio(); SFX.pop(); openBuilder(-1); });
   }
+  // How many minutes the game should last.
+  var mr = h('div', 'mins', t);
+  mr.insertAdjacentHTML('beforeend', iconSVG('clock'));
+  [15, 20, 30, 45, 60].forEach(function (m) {
+    var b = h('button', '', mr, String(m));
+    b.type = 'button';
+    b.setAttribute('aria-label', m + ' minutes');
+    b.setAttribute('aria-pressed', prefs.mins === m ? 'true' : 'false');
+    b.addEventListener('click', function () {
+      SFX.pop(); prefs.mins = m; store(PREFK, prefs);
+      [].forEach.call(mr.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
   var st = h('button', 'bigbtn', t);
   st.innerHTML = iconSVG('play') + '<span>Start</span>';
   st.disabled = !CAST.length;
@@ -2984,13 +3950,17 @@ function openBuilder(idx, sex) {
   redraw();
 }
 function startGame() {
-  Gm = { v: 1, seed: (Math.random() * 4294967296) >>> 0, len: prefs.len, players: CAST.map(newPlayer), cur: 0, turn: 0 };
+  var seed = (Math.random() * 4294967296) >>> 0, mins = prefs.mins || 30;
+  SEEN.g = (SEEN.g || 0) + 1;
+  Gm = { v: 2, seed: seed, mins: mins, f: boardFactor(seed, mins, CAST.length), played: 0, units: 0, gno: SEEN.g, seen: {}, players: CAST.map(newPlayer), cur: 0, turn: 0 };
   Gm.players.forEach(function (p) { tell(p, 'baby', pick(BORN)); });
+  storeSeen();
   enterGame(true);
 }
 function enterGame(fresh) {
   $('title').className = ''; clear($('title'));
-  BOARD = buildBoard(Gm.seed, Gm.len);
+  lastAct = performance.now();
+  BOARD = buildBoard(Gm.seed, Gm.f);
   drawBoard(BOARD);
   clear($('floats')); floats = [];
   makeActors();
@@ -3008,7 +3978,7 @@ function enterGame(fresh) {
 // Parent controls.
 // --------------------------------------------------------------------
 function syncPanel() {
-  [].forEach.call($('segLen').children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === prefs.len ? 'true' : 'false'); });
+  $('paceNote').textContent = live() && Gm.mins ? 'This game: aiming for ' + Gm.mins + ' minutes, ' + Math.floor((Gm.played || 0) / 60) + ' played so far.' : '';
   var sw = $('swSound');
   sw.classList.toggle('on', !!prefs.sound);
   sw.setAttribute('aria-checked', prefs.sound ? 'true' : 'false');
@@ -3019,9 +3989,6 @@ function syncPanel() {
   ng.style.display = live() ? 'block' : 'none';
 }
 function openParent() { syncPanel(); $('parent').className = 'open'; }
-[].forEach.call($('segLen').children, function (b) {
-  b.addEventListener('click', function () { prefs.len = b.getAttribute('data-v'); store(PREFK, prefs); syncPanel(); });
-});
 $('swSound').addEventListener('click', function () { prefs.sound = !prefs.sound; store(PREFK, prefs); syncPanel(); });
 $('newGame').addEventListener('click', function () {
   var ng = $('newGame');
@@ -3041,6 +4008,7 @@ var lastT = 0;
 function frame(t) {
   var dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0.016;
   lastT = t;
+  tickClock(t);
   Spin.update(dt);
   if (BOARD && Gm && phase !== 'title') {
     updateWalker(dt);
@@ -3053,7 +4021,12 @@ function frame(t) {
 document.addEventListener('pointerdown', initAudio, true);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && AC && AC.state === 'suspended') { AC.resume(); } });
 world.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-window.AWL = { get g() { return Gm; }, get phase() { return phase; }, get board() { return BOARD; } };
+window.AWL = {
+  get g() { return Gm; }, get phase() { return phase; }, get board() { return BOARD; },
+  // For checking the pacing from the console.
+  buildBoard: buildBoard, boardFactor: boardFactor, pathSegs: pathSegs, turnsAt: turnsAt, tiltWeights: tiltWeights, paceMean: paceMean,
+  events: EVENTS, jobs: JOBS
+};
 showTitle();
 requestAnimationFrame(frame);
 })();
