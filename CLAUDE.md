@@ -139,10 +139,17 @@ no scene has to be rebuilt. Copy that block, not Chess Quest's, into any
 game that gains saved levels. Equine Dentist Academy is deliberately left
 alone; every other game is meant for a single sitting.
 
+All Walks of Life is the exception that is neither: a board game for 1 to
+4 people round one screen, so its players are made fresh at the start of
+each game (a face built from parts, and a name), not kept as profiles. It
+saves the one game in progress so it can be carried on another day, and
+remembers last game's cast to save rebuilding them. It does not need the
+`Players` block.
+
 Applied so far to Chess Quest, Dictionary, Numberbots, Post a Letter,
-Post a Number, Recorder Garden 1 and 2, Hoot's Postcards and Juno's Road to
-Rome. The others have no parent controls yet; add the gate when one
-needs them.
+Post a Number, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to
+Rome and All Walks of Life. The others have no parent controls yet; add
+the gate when one needs them.
 
 ## Hosting
 
