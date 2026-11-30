@@ -52,10 +52,29 @@
   .chip .ct span { display: inline-flex; align-items: center; gap: 2px; }
   .chip .ct svg { width: 20px; height: 20px; }
 
+  /* The spinner waits in the corner, and comes to the middle of the
+     screen (a little below, so the player stays in view above it)
+     when it's someone's turn to spin. */
   #spin {
+    --sw: min(37vh, 300px);
     position: fixed; right: 14px; bottom: 14px; z-index: 20;
-    width: min(37vh, 300px); height: min(37vh, 300px);
-    touch-action: none; transition: opacity 0.3s, transform 0.3s;
+    width: var(--sw); height: var(--sw);
+    touch-action: none; transition: opacity 0.3s, transform 0.45s ease-in-out;
+  }
+  #spin.mid { transform: translate(calc(-50vw + 14px + var(--sw) / 2), calc(-44vh + 14px + var(--sw) / 2)) scale(1.12); }
+  #turnname {
+    position: fixed; left: 50%; top: calc(56vh + min(37vh, 300px) * 0.56 + 10px); z-index: 21;
+    transform: translateX(-50%); pointer-events: none; opacity: 0;
+    padding: 6px 26px; border-radius: 999px; border: 5px solid var(--pc, #3b3346);
+    background: var(--pcl, #fff); color: #3b3346; font-size: 40px; font-weight: 900; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  }
+  #turnname.go { animation: nameflash 1.8s ease-out 0.4s both; }
+  @keyframes nameflash {
+    0% { opacity: 0; transform: translateX(-50%) scale(0.6); }
+    12% { opacity: 1; transform: translateX(-50%) scale(1.1); }
+    20%, 72% { opacity: 1; transform: translateX(-50%) scale(1); }
+    100% { opacity: 0; transform: translateX(-50%) scale(1); }
   }
   #spin svg { display: block; width: 100%; height: 100%; }
   #spin.off { opacity: 0.45; transform: scale(0.86); pointer-events: none; }
@@ -74,8 +93,10 @@
   @media (orientation: portrait) {
     #hud { flex-wrap: wrap; }
     .chip { flex: 1 1 calc(50% - 4px); max-width: none; }
-    #spin { right: auto; left: 50%; transform: translateX(-50%); width: min(30vh, 46vw); height: min(30vh, 46vw); }
+    #spin { --sw: min(30vh, 46vw); right: auto; left: 50%; transform: translateX(-50%); }
     #spin.off { transform: translateX(-50%) scale(0.86); }
+    #spin.mid { transform: translate(-50%, calc(-44vh + 14px + var(--sw) / 2)) scale(1.12); }
+    #turnname { top: calc(56vh + min(30vh, 46vw) * 0.56 + 10px); font-size: 32px; }
   }
 
   /* Cards: everything that happens on a square. */
@@ -355,6 +376,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .card, .rleg div.win, .rwb.ready svg, #spin.ready svg { animation: none; }
+    #turnname.go { animation: namefade 1.8s linear 0.2s both; }
+    @keyframes namefade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
     .chip, #spin, .tgs i { transition: none; }
   }
 </style>
@@ -468,6 +491,7 @@
 </svg>
 
 <div id="hud"></div>
+<div id="turnname"></div>
 <button id="mapbtn" type="button" aria-label="Whole board" class="hide"></button>
 <div id="spin" class="hide" aria-label="Spinner"></div>
 <div id="veil"></div>
@@ -1746,43 +1770,43 @@ var NPCS = ['Mrs Hughes from number 12', 'Mr Baker from the allotments', 'Auntie
 
 // Jobs, offered three at a time. Which three depends on the route.
 var JOBS = {
-  doctor: { n: 'Doctor', pay: 7, i: 'steth', r: 'uni' }, vet: { n: 'Vet', pay: 7, i: 'paw', r: 'uni' },
-  teacher: { n: 'Teacher', pay: 5, i: 'apple', r: 'uni' }, scientist: { n: 'Scientist', pay: 6, i: 'flask', r: 'uni' },
-  architect: { n: 'Architect', pay: 6, i: 'ruler', r: 'uni' }, lawyer: { n: 'Lawyer', pay: 6, i: 'scales', r: 'uni' },
-  journalist: { n: 'Journalist', pay: 4, i: 'newspaper', r: 'uni' }, librarian: { n: 'Librarian', pay: 4, i: 'book', r: 'uni' },
-  nurse: { n: 'Nurse', pay: 5, i: 'medic', r: 'uni' }, pharmacist: { n: 'Pharmacist', pay: 6, i: 'pill', r: 'uni' },
-  engineer: { n: 'Engineer', pay: 6, i: 'gear', r: 'uni apprentice' },
-  plumber: { n: 'Plumber', pay: 6, i: 'wrench', r: 'apprentice' }, electrician: { n: 'Electrician', pay: 6, i: 'bolt', r: 'apprentice' },
-  chef: { n: 'Chef', pay: 5, i: 'chefhat', r: 'apprentice' }, mechanic: { n: 'Mechanic', pay: 5, i: 'car', r: 'apprentice' },
-  carpenter: { n: 'Carpenter', pay: 5, i: 'saw', r: 'apprentice' }, hairdresser: { n: 'Hairdresser', pay: 4, i: 'scissors', r: 'apprentice' },
-  gardener: { n: 'Gardener', pay: 4, i: 'plant', r: 'apprentice work' },
-  shop: { n: 'Shop assistant', pay: 3, i: 'shop', r: 'work' }, busdriver: { n: 'Bus driver', pay: 4, i: 'bus', r: 'work' },
-  postie: { n: 'Postie', pay: 4, i: 'envelope', r: 'work' }, builder: { n: 'Builder', pay: 5, i: 'hardhat', r: 'work apprentice' },
-  farmer: { n: 'Farmer', pay: 4, i: 'tractor', r: 'work' }, cafe: { n: 'Café owner', pay: 4, i: 'cup', r: 'work' },
-  driver: { n: 'Delivery driver', pay: 4, i: 'van', r: 'work' }, lollipop: { n: 'Lollipop person', pay: 3, i: 'lollipop', r: 'work' },
+  doctor: { n: 'Doctor', pay: 10, i: 'steth', r: 'uni' }, vet: { n: 'Vet', pay: 9, i: 'paw', r: 'uni' },
+  teacher: { n: 'Teacher', pay: 5, i: 'apple', r: 'uni' }, scientist: { n: 'Scientist', pay: 7, i: 'flask', r: 'uni' },
+  architect: { n: 'Architect', pay: 8, i: 'ruler', r: 'uni' }, lawyer: { n: 'Lawyer', pay: 10, i: 'scales', r: 'uni' },
+  journalist: { n: 'Journalist', pay: 4, i: 'newspaper', r: 'uni' }, librarian: { n: 'Librarian', pay: 3, i: 'book', r: 'uni' },
+  nurse: { n: 'Nurse', pay: 5, i: 'medic', r: 'uni' }, pharmacist: { n: 'Pharmacist', pay: 8, i: 'pill', r: 'uni' },
+  engineer: { n: 'Engineer', pay: 8, i: 'gear', r: 'uni apprentice' },
+  plumber: { n: 'Plumber', pay: 7, i: 'wrench', r: 'apprentice' }, electrician: { n: 'Electrician', pay: 7, i: 'bolt', r: 'apprentice' },
+  chef: { n: 'Chef', pay: 4, i: 'chefhat', r: 'apprentice' }, mechanic: { n: 'Mechanic', pay: 5, i: 'car', r: 'apprentice' },
+  carpenter: { n: 'Carpenter', pay: 5, i: 'saw', r: 'apprentice' }, hairdresser: { n: 'Hairdresser', pay: 3, i: 'scissors', r: 'apprentice' },
+  gardener: { n: 'Gardener', pay: 3, i: 'plant', r: 'apprentice work' },
+  shop: { n: 'Shop assistant', pay: 2, i: 'shop', r: 'work' }, busdriver: { n: 'Bus driver', pay: 4, i: 'bus', r: 'work' },
+  postie: { n: 'Postie', pay: 3, i: 'envelope', r: 'work' }, builder: { n: 'Builder', pay: 5, i: 'hardhat', r: 'work apprentice' },
+  farmer: { n: 'Farmer', pay: 3, i: 'tractor', r: 'work' }, cafe: { n: 'Café owner', pay: 3, i: 'cup', r: 'work' },
+  driver: { n: 'Delivery driver', pay: 3, i: 'van', r: 'work' }, lollipop: { n: 'Lollipop person', pay: 2, i: 'lollipop', r: 'work' },
   firefighter: { n: 'Firefighter', pay: 5, i: 'fire', r: 'work' },
-  guide: { n: 'Tour guide', pay: 4, i: 'mapic', r: 'gap' }, photographer: { n: 'Photographer', pay: 4, i: 'camera', r: 'gap' },
-  ranger: { n: 'Park ranger', pay: 4, i: 'tree', r: 'gap' }, musician: { n: 'Musician', pay: 3, i: 'guitar', r: 'gap' },
-  zookeeper: { n: 'Zookeeper', pay: 4, i: 'paw', r: 'gap' }, pilot: { n: 'Pilot', pay: 7, i: 'plane', r: 'gap uni' }
+  guide: { n: 'Tour guide', pay: 3, i: 'mapic', r: 'gap' }, photographer: { n: 'Photographer', pay: 4, i: 'camera', r: 'gap' },
+  ranger: { n: 'Park ranger', pay: 3, i: 'tree', r: 'gap' }, musician: { n: 'Musician', pay: 2, i: 'guitar', r: 'gap' },
+  zookeeper: { n: 'Zookeeper', pay: 3, i: 'paw', r: 'gap' }, pilot: { n: 'Pilot', pay: 11, i: 'plane', r: 'gap uni' }
 };
 Object.assign(JOBS, {
-  dentist: { n: 'Dentist', pay: 7, i: 'tooth', r: 'uni' }, astronaut: { n: 'Astronaut', pay: 8, i: 'telescope', r: 'uni' },
-  archaeologist: { n: 'Archaeologist', pay: 5, i: 'dino', r: 'uni gap' }, forecaster: { n: 'Weather forecaster', pay: 5, i: 'sun', r: 'uni' },
-  programmer: { n: 'Programmer', pay: 6, i: 'phone', r: 'uni' }, midwife: { n: 'Midwife', pay: 5, i: 'baby', r: 'uni' },
-  physio: { n: 'Physio', pay: 5, i: 'plaster', r: 'uni' }, translator: { n: 'Translator', pay: 5, i: 'world', r: 'uni gap' },
-  baker: { n: 'Baker', pay: 4, i: 'bread', r: 'apprentice work' }, florist: { n: 'Florist', pay: 4, i: 'sunflower', r: 'apprentice' },
-  tailor: { n: 'Tailor', pay: 4, i: 'wool', r: 'apprentice' }, bricklayer: { n: 'Bricklayer', pay: 5, i: 'bricks', r: 'apprentice' },
-  traindriver: { n: 'Train driver', pay: 6, i: 'train', r: 'apprentice work' }, boatbuilder: { n: 'Boat builder', pay: 5, i: 'boat', r: 'apprentice' },
-  groomer: { n: 'Dog groomer', pay: 4, i: 'dog', r: 'apprentice' }, beekeeper: { n: 'Beekeeper', pay: 4, i: 'jam', r: 'apprentice gap' },
-  thatcher: { n: 'Thatcher', pay: 5, i: 'cottage', r: 'apprentice' }, blacksmith: { n: 'Blacksmith', pay: 5, i: 'fire', r: 'apprentice' },
-  police: { n: 'Police officer', pay: 5, i: 'bell', r: 'work' }, lifeguard: { n: 'Lifeguard', pay: 4, i: 'wave', r: 'work gap' },
-  windows: { n: 'Window cleaner', pay: 3, i: 'bucket', r: 'work' }, icecream: { n: 'Ice cream seller', pay: 3, i: 'icecream', r: 'work' },
+  dentist: { n: 'Dentist', pay: 10, i: 'tooth', r: 'uni' }, astronaut: { n: 'Astronaut', pay: 12, i: 'telescope', r: 'uni' },
+  archaeologist: { n: 'Archaeologist', pay: 5, i: 'dino', r: 'uni gap' }, forecaster: { n: 'Weather forecaster', pay: 6, i: 'sun', r: 'uni' },
+  programmer: { n: 'Programmer', pay: 9, i: 'phone', r: 'uni' }, midwife: { n: 'Midwife', pay: 5, i: 'baby', r: 'uni' },
+  physio: { n: 'Physio', pay: 6, i: 'plaster', r: 'uni' }, translator: { n: 'Translator', pay: 5, i: 'world', r: 'uni gap' },
+  baker: { n: 'Baker', pay: 3, i: 'bread', r: 'apprentice work' }, florist: { n: 'Florist', pay: 3, i: 'sunflower', r: 'apprentice' },
+  tailor: { n: 'Tailor', pay: 3, i: 'wool', r: 'apprentice' }, bricklayer: { n: 'Bricklayer', pay: 5, i: 'bricks', r: 'apprentice' },
+  traindriver: { n: 'Train driver', pay: 7, i: 'train', r: 'apprentice work' }, boatbuilder: { n: 'Boat builder', pay: 5, i: 'boat', r: 'apprentice' },
+  groomer: { n: 'Dog groomer', pay: 3, i: 'dog', r: 'apprentice' }, beekeeper: { n: 'Beekeeper', pay: 3, i: 'jam', r: 'apprentice gap' },
+  thatcher: { n: 'Thatcher', pay: 5, i: 'cottage', r: 'apprentice' }, blacksmith: { n: 'Blacksmith', pay: 4, i: 'fire', r: 'apprentice' },
+  police: { n: 'Police officer', pay: 6, i: 'bell', r: 'work' }, lifeguard: { n: 'Lifeguard', pay: 3, i: 'wave', r: 'work gap' },
+  windows: { n: 'Window cleaner', pay: 2, i: 'bucket', r: 'work' }, icecream: { n: 'Ice cream seller', pay: 2, i: 'icecream', r: 'work' },
   fisher: { n: 'Fisher', pay: 4, i: 'fish', r: 'work' }, bins: { n: 'Bin collector', pay: 4, i: 'van', r: 'work' },
-  nursery: { n: 'Nursery worker', pay: 4, i: 'kids', r: 'work apprentice' }, carer: { n: 'Carer', pay: 4, i: 'heart', r: 'work' },
-  chippy: { n: 'Chip shop owner', pay: 4, i: 'chips', r: 'work' }, milk: { n: 'Milkman', pay: 3, i: 'cow', r: 'work' },
-  ski: { n: 'Ski instructor', pay: 4, i: 'snowman', r: 'gap' }, diver: { n: 'Diving instructor', pay: 4, i: 'goggles', r: 'gap' },
-  actor: { n: 'Actor', pay: 3, i: 'mask', r: 'gap work' }, author: { n: 'Author', pay: 4, i: 'book', r: 'gap uni' },
-  mountain: { n: 'Mountain guide', pay: 4, i: 'hill', r: 'gap' }, filmmaker: { n: 'Wildlife film-maker', pay: 5, i: 'bird', r: 'gap uni' }
+  nursery: { n: 'Nursery worker', pay: 2, i: 'kids', r: 'work apprentice' }, carer: { n: 'Carer', pay: 2, i: 'heart', r: 'work' },
+  chippy: { n: 'Chip shop owner', pay: 4, i: 'chips', r: 'work' }, milk: { n: 'Milkman', pay: 2, i: 'cow', r: 'work' },
+  ski: { n: 'Ski instructor', pay: 3, i: 'snowman', r: 'gap' }, diver: { n: 'Diving instructor', pay: 3, i: 'goggles', r: 'gap' },
+  actor: { n: 'Actor', pay: 2, i: 'mask', r: 'gap work' }, author: { n: 'Author', pay: 3, i: 'book', r: 'gap uni' },
+  mountain: { n: 'Mountain guide', pay: 4, i: 'hill', r: 'gap' }, filmmaker: { n: 'Wildlife film-maker', pay: 6, i: 'bird', r: 'gap uni' }
 });
 // A few days at work for every job. They turn up on event squares and
 // on pay days, for whoever does that job.
@@ -2001,15 +2025,56 @@ var REGIONS = {
   seaside: { n: 'The seaside', i: 'wave', t: 'The seaside: salt air, chips and seagulls with no manners.', road: '#f5e3a8', edge: '#d4b56a' },
   hills: { n: 'The hills', i: 'hill', t: 'The hills: sheep, stone walls and big skies.', road: '#d9c7a0', edge: '#8f7a58' }
 };
+// Presents from retired players. Anyone can send the plain ones; the
+// rest depend on the sender's old job, their retirement hobby, or what
+// the person getting it has (children, no pet yet, no bike yet).
 var GIFTS = [
   { t: 'a jar of homemade jam', i: 'jam', fx: { mem: 1 } },
   { t: 'a hand-knitted jumper (a bit itchy)', i: 'wool', fx: { mem: 1 } },
-  { t: '£3 in a birthday card', i: 'envelope', fx: { m: 3 }, cost: 3 },
   { t: 'some very good advice', i: 'book', fx: { q: 'Good advice' } },
   { t: 'a postcard from the seaside', i: 'envelope', fx: { mem: 1 } },
   { t: 'a tin of homemade flapjacks', i: 'cake', fx: { mem: 1 } },
-  { t: 'a lift to the station and a flask of tea', i: 'car', fx: { mem: 1 } }
+  { t: 'a lift to the station and a flask of tea', i: 'car', fx: { mem: 1 } },
+  { t: 'a stick of seaside rock with your name all the way through', i: 'lollipop', fx: { mem: 1 } },
+  { t: 'a bucket of shells and a crab called Gerald (who went straight back in the sea)', i: 'crab', fx: { mem: 1 } },
+  { t: 'a tea cosy shaped like a chicken', i: 'chicken', fx: { mem: 1 } },
+  { t: 'a very long letter full of gossip', i: 'envelope', fx: { mem: 1 } },
+  { t: 'a pair of wellies, one size too big, to grow into', i: 'welly', fx: { mem: 1 } },
+  { t: 'a cake with far too many candles', i: 'candle', fx: { mem: 1 } },
+  { t: 'a box of old board games from the loft', i: 'chess', fx: { mem: 1 } },
+  { t: 'an umbrella that turns inside out if you look at it', i: 'umbrella', fx: { mem: 1 } },
+  { t: 'a jigsaw of a lighthouse, with one piece missing', i: 'quiz', fx: { mem: 1 } },
+  { t: 'a new friend: their next-door neighbour', i: 'heart', fx: { f: 1 } },
+  { t: 'a whole afternoon of help, so you could put your feet up', i: 'sofa', fx: { mem: 1 } },
+  { t: 'the family recipe book, written in their own hand', i: 'book', fx: { q: 'Family recipes' } },
+  { t: 'their medal from the seaside sandcastle contest', i: 'medal', fx: { a: 'Borrowed sandcastle medal' } },
+  { t: 'a trip to the pier: chips, the arcade and a go on the dodgems', i: 'chips', fx: { mem: 1 } }
 ];
+// What they made or did for a living, they do for you now.
+var JOBGIFTS = {
+  baker: [['a birthday cake taller than the cat', 'cake']], chef: [['a pie with your name in pastry on top', 'pot']],
+  chippy: [['a fish supper wrapped in paper', 'chips']], cafe: [['a whole Victoria sponge', 'cake']],
+  gardener: [['a cutting from their best rose bush', 'plant']], florist: [['a bunch of sweet peas', 'sunflower']],
+  farmer: [['a box of eggs and a very large marrow', 'egg']], beekeeper: [['a jar of honey from their own bees', 'jam']],
+  carpenter: [['a bird box they made in the shed', 'bird']], blacksmith: [['a lucky horseshoe for the front door', 'fire']],
+  tailor: [['a coat they made to measure', 'wool']], hairdresser: [['a very smart haircut', 'scissors']],
+  musician: [['a song they wrote just for you', 'music']], photographer: [['a framed photo of you, laughing', 'camera']],
+  author: [['a book with you in it, as the hero', 'book']], teacher: [['help learning to play chess', 'chess', { q: 'Chess' }]],
+  librarian: [['a pile of their favourite books', 'book']], pilot: [['a model aeroplane they built', 'plane']],
+  astronaut: [['a real moon rock (well, a pebble they say is one)', 'telescope']], fisher: [['a fishing trip at dawn', 'fish', { q: 'Fishing' }]],
+  boatbuilder: [['a little wooden boat for the bath', 'boat']], mechanic: [['a car that finally starts first time', 'car']],
+  plumber: [['a bath that no longer drips', 'drop']], electrician: [['a doorbell that plays a tune', 'bell']],
+  doctor: [['a full first-aid kit, just in case', 'medic']], vet: [['a check-up for every animal in the house', 'paw']],
+  icecream: [['an ice cream with a flake and sprinkles', 'icecream']], milk: [['a crate of milk on the doorstep', 'cow']],
+  scientist: [['a volcano in a bucket that really fizzes', 'volcano']], filmmaker: [['a film of a hedgehog in your garden', 'hedgehog']]
+};
+// What they do in retirement shows up in the present too.
+var HOBBYGIFTS = {
+  garden: [['a basket of vegetables from the allotment', 'veg'], ['a sunflower nearly as tall as the house', 'sunflower']],
+  travel: [['a snow globe from Vienna', 'snowman'], ['a fridge magnet from Rome', 'world'], ['a straw donkey from Spain', 'suitcase'], ['a hat from Mexico, far too big', 'plane']],
+  volunteer: [['a day helping at the school fair together', 'hand', { d: 'Helped at the school fair' }]],
+  learn: [['a few words of Italian, taught in the kitchen', 'book', { q: 'A bit of Italian' }], ['a painting of your house, from their art class', 'paint']]
+};
 var BORN = ['You were born on a rainy Tuesday.', 'You were born at three in the morning, loudly.', 'You arrived a week late, like a bus.',
   'You were born. Everyone said you had Grandad’s nose.', 'You were born in the middle of a thunderstorm. Very dramatic.'];
 moreContent();
@@ -2931,6 +2996,8 @@ function updateCamera(dt, snap) {
     tx = a ? a.x : 0; ty = a ? a.y - 50 : 0;
   }
   var th = tw * asp;
+  // With the spinner in the middle, the player stands above it.
+  if (!overview && Spin.isMid()) { ty += th * (vw >= vh ? 0.29 : 0.22); }
   tx = tw < W ? clamp(tx, BOARD.x0 + tw / 2, BOARD.x1 - tw / 2) : (BOARD.x0 + BOARD.x1) / 2;
   ty = th < H ? clamp(ty, BOARD.y0 + th / 2, BOARD.y1 - th / 2) : (BOARD.y0 + BOARD.y1) / 2;
   var k = snap ? 1 : 1 - Math.exp(-dt * (reduced ? 12 : 3.2));
@@ -2995,8 +3062,10 @@ var Spin = (function () {
       box.classList.remove('off', 'hide');
       box.classList.add('ready');
     },
-    disarm: function () { armed = false; cb = null; anim = null; box.classList.remove('ready'); box.classList.add('off'); },
-    hide: function () { armed = false; cb = null; anim = null; box.classList.remove('ready', 'top'); box.classList.add('hide'); },
+    disarm: function () { armed = false; cb = null; anim = null; box.classList.remove('ready', 'mid'); box.classList.add('off'); },
+    hide: function () { armed = false; cb = null; anim = null; box.classList.remove('ready', 'top', 'mid'); box.classList.add('hide'); },
+    mid: function (on) { box.classList.toggle('mid', !!on); },
+    isMid: function () { return box.classList.contains('mid'); },
     raise: function (on) { box.classList.toggle('top', !!on); },
     armed: function () { return armed; },
     go: go,
@@ -3218,6 +3287,18 @@ function startTurn() {
     floatText(p, String(n), '#3b3346');
     setTimeout(function () { walkOn(p, n); }, reduced ? 100 : 500);
   }, tiltWeights(paceMean(p)));
+  Spin.mid(true);
+  flashName(p);
+}
+// Whose go it is, in their own colour, for a moment under the spinner.
+function flashName(p) {
+  if (Gm.players.length < 2) { return; }
+  var el = $('turnname');
+  el.textContent = p.name;
+  el.style.setProperty('--pc', p.look.col); el.style.setProperty('--pcl', light(p.look.col));
+  el.classList.remove('go');
+  void el.offsetWidth;
+  el.classList.add('go');
 }
 function endTurn() {
   if (!live()) { return; }
@@ -3585,8 +3666,11 @@ function kidsCard(p) {
   });
 }
 function wedding(p) {
-  var L = randLook();
-  while (L.col === p.look.col) { L = randLook(); }
+  // About as often as in real life: two weddings in a hundred are
+  // between two men or two women.
+  var other = p.look.sex === 'f' ? 'm' : 'f', sx = Math.random() < 0.02 ? p.look.sex : other;
+  var L = randLook(null, sx);
+  while (L.col === p.look.col) { L = randLook(null, sx); }
   p.partner = L;
   var others = Gm.players.filter(function (q) { return q !== p; });
   var t = 'A wedding! ' + (others.length ? andList(others.map(function (q) { return q.name; })) + ' came, ' : 'Everyone came, ') + 'somebody’s uncle danced, and it only rained a little.';
@@ -3687,8 +3771,32 @@ function retiredTurn(p) {
   if (!act.length) { endGame(); return; }
   openCard({ p: p, icon: 'gift', title: 'Sunny days at Seaview', text: 'Who gets a present?', opts: act.map(function (q) { return { face: q, label: q.name, fn: function () { gift(p, q); } }; }) });
 }
+function giftsFor(p, q) {
+  var out = GIFTS.slice();
+  function add(list, w) { (list || []).forEach(function (x) { for (var k = 0; k < w; k++) { out.push({ t: x[0], i: x[1], fx: x[2] || { mem: 1 } }); } }); }
+  add(JOBGIFTS[p.job], 4);
+  add(HOBBYGIFTS[(p.picks || {}).later], 3);
+  // Money, in proportion to what the sender has.
+  var amt = clamp(Math.round(p.money / 8), 2, 20);
+  if (p.money >= amt + 2) {
+    out.push({ t: amt <= 5 ? '£' + amt + ' in a birthday card' : 'a cheque for £' + amt, i: amt <= 5 ? 'envelope' : 'coin', fx: { m: amt }, cost: amt });
+    out.push(out[out.length - 1]);
+  }
+  if (q.kids.length) {
+    out.push({ t: 'a bag of sweets for the children, and a kite', i: 'kite', fx: { mem: 1 } });
+    out.push({ t: 'a whole day looking after the children', i: 'kids', fx: { mem: 1 } });
+  }
+  ['bike', 'telescope', 'guitar', 'tent'].forEach(function (k) {
+    if (q.things.indexOf(k) < 0) { out.push({ t: 'their old ' + THINGS[k].n.toLowerCase() + ', good as new', i: THINGS[k].i, fx: { th: k } }); }
+  });
+  if (!q.pets.length) { out.push({ t: 'a goldfish from the fair, called Captain', i: 'fish', fx: { pet: 'fish' } }); }
+  // Nobody gets the same present from the same person twice, if it can be helped.
+  var gave = p.gave || [], fresh = out.filter(function (x) { return gave.indexOf(x.t) < 0; });
+  return fresh.length ? fresh : out;
+}
 function gift(p, q) {
-  var g = pick(GIFTS.filter(function (x) { return !x.cost || p.money >= x.cost; }));
+  var g = pick(giftsFor(p, q));
+  p.gave = (p.gave || []).concat([g.t]);
   if (g.cost) { p.money -= g.cost; }
   var r = apply(q, g.fx, p.name + ' sent you ' + g.t + '.', g.i);
   p.deeds.push('A present for ' + q.name);
