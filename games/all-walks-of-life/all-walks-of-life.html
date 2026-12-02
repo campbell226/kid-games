@@ -90,6 +90,13 @@
   #mapbtn svg { display: block; width: 100%; height: 100%; }
   #mapbtn.on { background: #ffe58a; }
   #mapbtn.hide { display: none; }
+  #petbtn {
+    position: fixed; left: 108px; bottom: 14px; z-index: 20;
+    width: 80px; height: 80px; border-radius: 50%; border: 0; padding: 13px;
+    background: rgba(255, 252, 244, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  }
+  #petbtn svg { display: block; width: 100%; height: 100%; }
+  #petbtn.hide { display: none; }
   @media (orientation: portrait) {
     #hud { flex-wrap: wrap; }
     .chip { flex: 1 1 calc(50% - 4px); max-width: none; }
@@ -118,6 +125,8 @@
   .card .who { position: absolute; left: 14px; top: 14px; width: 60px; height: 60px; border-radius: 50%; overflow: hidden; background: var(--pcl); }
   .card .who svg { display: block; width: 100%; height: 100%; }
   .card .big svg { width: 128px; height: 128px; }
+  .card .scene { width: min(100%, 440px); margin: 0 auto 8px; border-radius: 20px; overflow: hidden; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); }
+  .card .scene svg { display: block; width: 100%; height: auto; }
   .card h2 { font-size: 30px; margin: 2px 0 4px; }
   .card p { font-size: 25px; line-height: 1.35; margin: 8px 8px 14px; }
   .card p.note { font-size: 20px; color: #6d6580; margin-top: -6px; }
@@ -486,6 +495,7 @@
   <g id="roads"></g>
   <g id="squares"></g>
   <g id="props"></g>
+  <g id="amb"></g>
   <g id="actors"></g>
   <g id="floats"></g>
 </svg>
@@ -493,6 +503,7 @@
 <div id="hud"></div>
 <div id="turnname"></div>
 <button id="mapbtn" type="button" aria-label="Whole board" class="hide"></button>
+<button id="petbtn" type="button" aria-label="Pet shop" class="hide"></button>
 <div id="spin" class="hide" aria-label="Spinner"></div>
 <div id="veil"></div>
 <div id="title"></div>
@@ -914,6 +925,11 @@ var ICON = {
   camera: '<path d="M16 14l3-5h10l3 5" fill="#5b628f"/><rect x="5" y="14" width="38" height="26" rx="4" fill="#5b628f"/><circle cx="24" cy="27" r="8" fill="#9fd3f0"/><circle cx="37" cy="19" r="2" fill="#ffd34d"/>',
   tree: '<rect x="21" y="28" width="6" height="15" fill="#8a5a3c"/><circle cx="24" cy="20" r="14" fill="#5aa04a"/><circle cx="18" cy="15" r="5" fill="#7cc35f" stroke="none"/>',
   steth: '<path d="M12 6v10a8 8 0 0 0 16 0V6M20 24v6a8 8 0 0 0 16 0v-6" fill="none" stroke-width="3"/><circle cx="36" cy="20" r="5" fill="#c9cdd6"/>',
+  hamster: '<circle cx="12" cy="14" r="5" fill="#f2b98a"/><circle cx="36" cy="14" r="5" fill="#f2b98a"/><ellipse cx="24" cy="28" rx="15" ry="13" fill="#e8a766"/><ellipse cx="24" cy="33" rx="9" ry="7" fill="#fff3df"/><circle cx="18" cy="25" r="1.8" fill="#3b3346" stroke="none"/><circle cx="30" cy="25" r="1.8" fill="#3b3346" stroke="none"/><ellipse cx="24" cy="29" rx="2" ry="1.4" fill="#e0788a"/>',
+  parrot: '<path d="M30 30l6 14M26 32l2 12" fill="none" stroke="#e2483d" stroke-width="3"/><path d="M12 24c0-10 8-18 18-18 6 0 10 5 10 11 0 14-10 24-20 24-5 0-8-6-8-17z" fill="#e2483d"/><path d="M14 30c4-2 10 0 14 8-6 4-12 2-14-8z" fill="#3a9d4d"/><path d="M34 10c4 0 8 4 6 9l-5-3z" fill="#f2c230"/><circle cx="31" cy="14" r="3.4" fill="#fff"/><circle cx="31.5" cy="14" r="1.6" fill="#3b3346" stroke="none"/>',
+  horse: '<path d="M14 40V26l-4-6 4-4 6-10 8 2 8 8v10l-4 14z" fill="#a8683a"/><path d="M20 6l-1-5 5 3z" fill="#a8683a"/><path d="M22 6c-6 2-8 12-6 20" fill="none" stroke="#3b3346" stroke-width="3"/><ellipse cx="14" cy="22" rx="4" ry="3" fill="#f0ddc4"/><circle cx="21" cy="14" r="1.6" fill="#3b3346" stroke="none"/>',
+  tortoise: '<path d="M6 34c0-12 8-20 18-20s18 8 18 20z" fill="#7a9a3a"/><path d="M14 34c0-6 3-12 10-12s10 6 10 12M24 22v12" fill="none" stroke-width="1.8"/><path d="M40 28c4-4 8-2 6 2-1 2-4 3-6 2z" fill="#c8b86a"/><circle cx="44" cy="28" r="1.2" fill="#3b3346" stroke="none"/><path d="M12 36v4M30 36v4" stroke="#c8b86a" stroke-width="4"/>',
+  vet: '<rect x="8" y="18" width="32" height="22" rx="4" fill="#fff"/><path d="M24 22v14M17 29h14" stroke="#e2483d" stroke-width="4"/><path d="M14 18v-4h20v4" fill="none"/><circle cx="24" cy="10" r="3" fill="#8a5a3c"/>',
   paw: '<ellipse cx="24" cy="32" rx="10" ry="9" fill="#8a5a3c"/><circle cx="12" cy="20" r="4.5" fill="#8a5a3c"/><circle cx="20" cy="12" r="4.5" fill="#8a5a3c"/><circle cx="29" cy="12" r="4.5" fill="#8a5a3c"/><circle cx="37" cy="20" r="4.5" fill="#8a5a3c"/>',
   apple: '<path d="M24 14c0-4 2-7 4-9" fill="none"/><path d="M24 14c-6-4-16-2-16 10 0 10 7 18 12 18 2 0 3-1 4-1s2 1 4 1c5 0 12-8 12-18 0-12-10-14-16-10z" fill="#e2483d"/><path d="M26 10c3-4 8-4 10-2-3 3-7 4-10 2z" fill="#7cc35f"/>',
   flask: '<path d="M19 6h10M20 6v12L8 38c-1 3 1 5 4 5h24c3 0 5-2 4-5L28 18V6" fill="#e8f6ff"/><path d="M13 30h22l5 8c1 3-1 5-4 5H12c-3 0-5-2-4-5z" fill="#7cc35f"/>',
@@ -1577,6 +1593,12 @@ X('grown', 'train', 'The train fares went up. Again.', 2);
 X('grown', 'wrench', 'The washing machine made a noise like a helicopter and stopped.', 3);
 X('grown', 'cat', 'Cat flea treatment. The cat was outraged.', 1, {}, { need: 'cat' });
 X('grown', 'bolt', 'You left the heating on all holiday.', 2);
+X('child', 'rabbit', 'Your hamster got out and chewed through a cable. A new cable, a new cage.', 1, {}, { need: 'hamster' });
+X('teen', 'rabbit', 'The vet trimmed your rabbit’s claws. She gave you a very cross look.', 1, {}, { need: 'rabbit' });
+X('grown', 'rabbit', 'A check-up for the guinea pig. Perfect health, and a sticker.', 1, {}, { need: 'guinea' });
+X('grown', 'horse', 'The farrier came for the horse’s shoes. They cost more than yours.', 4, {}, { need: 'horse' });
+X('grown', 'tortoise', 'A heat lamp and a new shell-polish for the tortoise.', 2, {}, { need: 'tortoise' });
+X('grown', 'parrot', 'The parrot learned a rude word from the telly. The vet checked his throat.', 2, {}, { need: 'parrot' });
 X('grown', 'pot', 'You burned the bottom out of your favourite pan.', 1);
 X('later', 'glasses', 'New hearing aids. You can hear the birds again.', 2, { mem: 1 });
 X('later', 'house', 'A stairlift. You ride it like a fairground ride.', 3);
@@ -1683,13 +1705,26 @@ var THINGS = {
   boat: { n: 'Little boat', p: 12, i: 'boat', st: 'big', t: 'A little sailing boat. You named it after your gran.' },
   camper: { n: 'Camper van', p: 15, i: 'camper', st: 'big', t: 'A camper van with curtains and a tiny kettle.' }
 };
+// Pets. p is the price, up the upkeep each of your own turns (in pounds,
+// so 0.5 is every other turn), life the least and most turns they live,
+// and rar how often one turns up in the pet shop (a horse hardly ever).
 var PETS = {
-  dog: { n: 'Dog', p: 3, i: 'dog', t: 'A scruffy dog from the rescue centre. Best friend for life.' },
-  cat: { n: 'Cat', p: 2, i: 'cat', t: 'A cat. Well, the cat chose you.' },
-  hens: { n: 'Hens', p: 2, i: 'chicken', t: 'Three hens. Fresh eggs and a lot of opinions.', big: 1 },
-  guinea: { n: 'Guinea pig', p: 1, i: 'rabbit', t: 'A guinea pig who squeaks whenever the fridge opens.' },
-  fish: { n: 'Goldfish', p: 1, i: 'fish', t: 'A goldfish from the fair, called Captain.' }
+  hamster: { n: 'Hamster', p: 1, up: 0.5, life: [2, 3], rar: 10, i: 'hamster', t: 'A hamster who runs all night on a squeaky wheel.', bye: 'Your hamster curled up in the sawdust for the last time. You gave him a very small funeral under the rose bush.' },
+  fish: { n: 'Goldfish', p: 1, up: 0.5, life: [2, 3], rar: 8, i: 'fish', t: 'A goldfish from the fair, called Captain.', bye: 'Captain the goldfish swam off to the great pond in the sky.', swim: 1 },
+  guinea: { n: 'Guinea pig', p: 2, up: 0.5, life: [3, 5], rar: 8, i: 'rabbit', t: 'A guinea pig who squeaks whenever the fridge opens.', bye: 'Your guinea pig has gone to the big lettuce patch in the sky. The squeaking was the best bit.' },
+  rabbit: { n: 'Rabbit', p: 2, up: 0.5, life: [4, 6], rar: 6, i: 'rabbit', t: 'A fluffy rabbit who thumps when she wants a carrot.', bye: 'Your rabbit hopped off to the great meadow. She left a lot of happy memories, and a few holes in the lawn.' },
+  cat: { n: 'Cat', p: 3, up: 1, life: [5, 8], rar: 10, i: 'cat', t: 'A cat. Well, the cat chose you.', bye: 'Your cat purred on your lap one last time, then went to sleep in the sunniest spot in heaven.' },
+  dog: { n: 'Dog', p: 4, up: 1, life: [5, 8], rar: 10, i: 'dog', t: 'A scruffy dog from the rescue centre. Best friend for life.', bye: 'Your dog had one last long walk on the beach, then a good long sleep. Best friend for life, and after.' },
+  hens: { n: 'Hens', p: 3, up: 1, life: [3, 6], rar: 4, i: 'chicken', t: 'Three hens. Fresh eggs and a lot of opinions.', bye: 'The hens have gone to the great henhouse in the sky. The last egg was a double yolker.' },
+  tortoise: { n: 'Tortoise', p: 5, up: 0.5, life: [7, 10], rar: 3, i: 'tortoise', t: 'A tortoise. He is older than your gran and in no hurry.', bye: 'Your tortoise went into a very long sleep, very slowly, as he did everything.' },
+  parrot: { n: 'Parrot', p: 8, up: 1, life: [6, 9], rar: 2, i: 'parrot', t: 'A parrot who says “Hello!” in your voice. And the doorbell.', bye: 'Your parrot said “Goodbye!” in your voice, and flew off to a very warm tree.' },
+  horse: { n: 'Horse', p: 20, up: 3, life: [8, 10], rar: 0.7, i: 'horse', t: 'A horse! You named her Biscuit. She eats your hat.', bye: 'Biscuit the horse trotted off over the hill into a field with no fences.' }
 };
+function makePet(k) {
+  var L = PETS[k].life;
+  return { k: k, left: L[0] + Math.floor(Math.random() * (L[1] - L[0] + 1)) };
+}
+function petCost(P) { return P.up < 1 ? '50p a turn' : '£' + P.up + ' a turn'; }
 var HOMES = {
   city: [
     { n: 'Flat above a chip shop', p: 15, t: 'Your flat smells of chips, every day. You don’t mind.' },
@@ -1808,6 +1843,25 @@ Object.assign(JOBS, {
   actor: { n: 'Actor', pay: 2, i: 'mask', r: 'gap work' }, author: { n: 'Author', pay: 3, i: 'book', r: 'gap uni' },
   mountain: { n: 'Mountain guide', pay: 4, i: 'hill', r: 'gap' }, filmmaker: { n: 'Wildlife film-maker', pay: 6, i: 'bird', r: 'gap uni' }
 });
+// Every wage is doubled, for a better sense of scale.
+Object.keys(JOBS).forEach(function (k) { JOBS[k].pay *= 2; });
+// What you studied decides which jobs come up. Each field lists its
+// jobs; a few jobs that need nothing in particular are always mixed in.
+var FIELDS = {
+  uni: {
+    med: { n: 'Medicine', i: 'steth', jobs: ['doctor', 'nurse', 'pharmacist', 'midwife', 'physio', 'dentist', 'vet'], t: 'You chose medicine: long hours, a heavy bag of books and a skeleton called Gerald.' },
+    sci: { n: 'Science', i: 'flask', jobs: ['scientist', 'forecaster', 'astronaut', 'archaeologist', 'programmer', 'engineer'], t: 'You chose science: beakers, telescopes and one small explosion.' },
+    eng: { n: 'Engineering', i: 'gear', jobs: ['engineer', 'architect', 'programmer', 'pilot', 'scientist'], t: 'You chose engineering: you built a bridge out of spaghetti, and it held.' },
+    law: { n: 'Law and words', i: 'scales', jobs: ['lawyer', 'journalist', 'author', 'translator', 'librarian'], t: 'You chose law and words: a very big dictionary and a very small desk.' },
+    edu: { n: 'Teaching and care', i: 'apple', jobs: ['teacher', 'nurse', 'midwife', 'librarian', 'physio'], t: 'You chose teaching and care: a lot of patience, and a cupboard full of felt tips.' },
+    arts: { n: 'Arts', i: 'paint', jobs: ['actor', 'author', 'filmmaker', 'photographer', 'journalist', 'translator', 'archaeologist'], t: 'You chose the arts: paint on your jumper and a play in the cold crypt.' }
+  },
+  apprentice: {
+    build: { n: 'Building trades', i: 'hardhat', jobs: ['plumber', 'electrician', 'carpenter', 'bricklayer', 'builder', 'thatcher', 'boatbuilder'], t: 'You chose the building trades: a hard hat, a flask of tea and mud on every boot.' },
+    craft: { n: 'Food and crafts', i: 'chefhat', jobs: ['chef', 'baker', 'hairdresser', 'florist', 'tailor', 'blacksmith', 'groomer'], t: 'You chose food and crafts: flour in your hair and a very sharp pair of scissors.' },
+    motor: { n: 'Engines and wheels', i: 'car', jobs: ['mechanic', 'traindriver', 'engineer', 'electrician', 'bricklayer'], t: 'You chose engines and wheels: oil up to your elbows and a radio in the garage.' }
+  }
+};
 // A few days at work for every job. They turn up on event squares and
 // on pay days, for whoever does that job.
 function J(job, i, t, fx, x) { E('grown', i, t, fx, Object.assign({ jb: job }, x || {})); }
@@ -2287,12 +2341,12 @@ function bushS(x, y, sc) {
     '<circle cx="-12" cy="-10" r="12" fill="#5f9e4c"/><circle cx="10" cy="-10" r="13" fill="#5f9e4c"/><circle cx="0" cy="-18" r="13" fill="#6fb05a"/></g>';
 }
 function sheepS(x, y, flip) {
-  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="18" ry="5" fill="rgba(0,0,0,.12)"/>' +
+  return '<g class="wd" data-x="' + f1(x) + '" data-y="' + f1(y) + '" data-f="' + (flip ? -1 : 1) + '" transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="18" ry="5" fill="rgba(0,0,0,.12)"/>' +
     '<path d="M-9 0v-8M7 0v-8" stroke="#3b3346" stroke-width="3" stroke-linecap="round"/><ellipse cx="0" cy="-15" rx="16" ry="11" fill="#fff" stroke="#d8d2c4" stroke-width="2"/>' +
     '<ellipse cx="16" cy="-19" rx="6" ry="7" fill="#3b3346"/></g>';
 }
 function cowS(x, y, flip) {
-  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="26" ry="6" fill="rgba(0,0,0,.12)"/>' +
+  return '<g class="wd" data-x="' + f1(x) + '" data-y="' + f1(y) + '" data-f="' + (flip ? -1 : 1) + '" transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="26" ry="6" fill="rgba(0,0,0,.12)"/>' +
     '<path d="M-15 0v-12M-7 0v-12M9 0v-12M16 0v-12" stroke="#3b3346" stroke-width="3.5" stroke-linecap="round"/><rect x="-22" y="-32" width="42" height="22" rx="10" fill="#fff" stroke="#3b3346" stroke-width="2"/>' +
     '<path d="M-12-32c4 6 10 6 12 0zM6-14c2-5 8-5 9 0z" fill="#3b3346"/><rect x="16" y="-38" width="14" height="14" rx="5" fill="#fff" stroke="#3b3346" stroke-width="2"/><ellipse cx="27" cy="-27" rx="5" ry="4" fill="#f7c6d0"/></g>';
 }
@@ -2660,23 +2714,61 @@ function petArt(kind) {
   var legs = function (c, xs, top) {
     return xs.map(function (x) { return '<g class="leg" data-px="' + x + '" data-py="' + top + '"><rect x="' + (x - 2) + '" y="' + top + '" width="4" height="' + (-top) + '" rx="2" fill="' + c + '"/></g>'; }).join('');
   };
+  var eye = function (x, y, r) { return '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 0.9) + '" fill="#fff"/><circle cx="' + (x + 0.4) + '" cy="' + y + '" r="' + r + '" fill="#2c2a3a"/><circle cx="' + (x + 0.9) + '" cy="' + (y - 0.7) + '" r="0.7" fill="#fff"/>'; };
   var sh = '<ellipse cx="0" cy="1" rx="15" ry="3.5" fill="rgba(0,0,0,.16)"/>';
+  var ST = ' stroke="#6a4a2a" stroke-width="1.4"';
   if (kind === 'dog') {
-    return sh + '<path d="M-12-15q-8-6-4-14" stroke="#8a5a3c" stroke-width="4" fill="none" stroke-linecap="round"/>' + legs('#8a5a3c', [-8, -3, 5, 9], -9) +
-      '<ellipse cx="0" cy="-13" rx="13" ry="7.5" fill="#c98a52" stroke="#6a4a2a" stroke-width="1.5"/><circle cx="12" cy="-22" r="7" fill="#c98a52" stroke="#6a4a2a" stroke-width="1.5"/>' +
-      '<ellipse cx="9" cy="-24" rx="3" ry="6" fill="#8a5a3c"/><circle cx="15" cy="-23" r="1.4" fill="#2c2a3a"/><circle cx="19" cy="-20" r="1.8" fill="#2c2a3a"/>';
+    return sh + '<path d="M-12-16q-9-2-7-13" stroke="#8a5a3c" stroke-width="4" fill="none" stroke-linecap="round"/>' + legs('#8a5a3c', [-8, -3, 5, 9], -9) +
+      '<ellipse cx="0" cy="-13" rx="13" ry="7.5" fill="#c98a52"' + ST + '/><ellipse cx="3" cy="-9" rx="8" ry="3.5" fill="#f0ddc4"/>' +
+      '<ellipse cx="6" cy="-23" rx="3.4" ry="7" fill="#8a5a3c" transform="rotate(14 6 -23)"/><circle cx="12" cy="-24" r="8.6" fill="#c98a52"' + ST + '/>' +
+      '<ellipse cx="19" cy="-21.5" rx="5.6" ry="4.2" fill="#f0ddc4"' + ST + '/><ellipse cx="23" cy="-23" rx="2.2" ry="1.7" fill="#2c2a3a"/>' +
+      eye(14, -27, 1.7) + '<path d="M16-19.5q3 2.5 6 0" stroke="#2c2a3a" stroke-width="1.2" fill="none" stroke-linecap="round"/><ellipse cx="19.5" cy="-17.4" rx="1.5" ry="2" fill="#f07c8a"/>';
   }
   if (kind === 'cat') {
-    return sh + '<path d="M-12-14q-10-4-6-18" stroke="#7d8192" stroke-width="3.5" fill="none" stroke-linecap="round"/>' + legs('#7d8192', [-8, -3, 5, 9], -8) +
-      '<ellipse cx="0" cy="-12" rx="12" ry="6.5" fill="#9b9fb0" stroke="#5a5e70" stroke-width="1.5"/><circle cx="11" cy="-20" r="6.5" fill="#9b9fb0" stroke="#5a5e70" stroke-width="1.5"/>' +
-      '<path d="M6-24l1-7 4 4zM12-25l4-6 1 7z" fill="#9b9fb0" stroke="#5a5e70" stroke-width="1.2"/><circle cx="13" cy="-21" r="1.3" fill="#2c2a3a"/>';
+    return sh + '<path d="M-12-14q-12-2-8-18q2-4 5-1" stroke="#7d8192" stroke-width="3.5" fill="none" stroke-linecap="round"/>' + legs('#7d8192', [-8, -3, 5, 9], -8) +
+      '<ellipse cx="0" cy="-12" rx="12" ry="6.5" fill="#9b9fb0"' + ' stroke="#5a5e70" stroke-width="1.4"/><path d="M-6-17v6M-1-18v7M4-17v6" stroke="#7d8192" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<path d="M5-26l0-9 5 5zM13-27l5-8 1 10z" fill="#9b9fb0" stroke="#5a5e70" stroke-width="1.4" stroke-linejoin="round"/><path d="M7-28v-4l2 2zM15-28l2-4v5z" fill="#f2a2b0"/>' +
+      '<circle cx="12" cy="-22" r="8" fill="#9b9fb0" stroke="#5a5e70" stroke-width="1.4"/><ellipse cx="9.5" cy="-23" rx="2" ry="2.6" fill="#b8e07a"/><ellipse cx="16" cy="-23" rx="2" ry="2.6" fill="#b8e07a"/>' +
+      '<ellipse cx="9.8" cy="-23" rx=".8" ry="2.2" fill="#2c2a3a"/><ellipse cx="16.2" cy="-23" rx=".8" ry="2.2" fill="#2c2a3a"/><path d="M11.4-19.4h2.4l-1.2 1.4z" fill="#e0788a"/>' +
+      '<path d="M12.6-18q-2 2-4 1M12.6-18q2 2 4 1" stroke="#5a5e70" stroke-width="1" fill="none" stroke-linecap="round"/><path d="M19-21l6-1M19-19l6 1" stroke="#5a5e70" stroke-width=".9" stroke-linecap="round"/>';
   }
   if (kind === 'hens') {
-    return sh + legs('#f29a2e', [-3, 3], -7) + '<ellipse cx="0" cy="-13" rx="10" ry="8" fill="#fff" stroke="#c9c4bb" stroke-width="1.5"/><circle cx="8" cy="-21" r="5" fill="#fff" stroke="#c9c4bb" stroke-width="1.5"/>' +
-      '<path d="M6-26q2-4 4 0" fill="#e2483d"/><path d="M12-21l4 1-4 2z" fill="#f29a2e"/><circle cx="9" cy="-22" r="1.1" fill="#2c2a3a"/>';
+    return sh + legs('#f29a2e', [-3, 3], -8) + '<path d="M-10-16q-6-6-2-12q4 4 4 9z" fill="#c9c4bb"/><ellipse cx="0" cy="-14" rx="10.5" ry="8.5" fill="#fff" stroke="#c9c4bb" stroke-width="1.5"/>' +
+      '<ellipse cx="-2" cy="-13" rx="6" ry="4" fill="#f3ecd9" stroke="#c9c4bb" stroke-width="1"/><circle cx="8" cy="-23" r="5.6" fill="#fff" stroke="#c9c4bb" stroke-width="1.5"/>' +
+      '<path d="M4-27q1-5 3-2q1-4 3-1q2-2 2 3z" fill="#e2483d"/><path d="M13-23l5 1.4-5 2z" fill="#f2b231"/><path d="M11-19q-1 4 1 4" fill="#e2483d"/>' + eye(9.4, -23.5, 1.2);
   }
   if (kind === 'guinea') {
-    return sh + '<ellipse cx="0" cy="-7" rx="11" ry="7" fill="#c98a52" stroke="#6a4a2a" stroke-width="1.5"/><ellipse cx="-3" cy="-8" rx="5" ry="4" fill="#fff"/><circle cx="8" cy="-9" r="1.3" fill="#2c2a3a"/>';
+    return sh + legs('#a8683a', [-5, 6], -3) + '<ellipse cx="0" cy="-8" rx="11.5" ry="7.5" fill="#c98a52"' + ST + '/><ellipse cx="-3" cy="-9" rx="5.5" ry="4.5" fill="#fff"/>' +
+      '<circle cx="9" cy="-10.5" r="6" fill="#d89a60"' + ST + '/><ellipse cx="7" cy="-15" rx="2.6" ry="3" fill="#e9b4a0" stroke="#a8683a" stroke-width="1"/><ellipse cx="12" cy="-6" rx="4" ry="3" fill="#fff3df"/>' +
+      eye(11, -12, 1.2) + '<ellipse cx="14.4" cy="-9.6" rx="1.3" ry="1" fill="#2c2a3a"/>';
+  }
+  if (kind === 'hamster') {
+    return sh + legs('#e8a766', [-4, 5], -3) + '<ellipse cx="0" cy="-8" rx="10" ry="7.5" fill="#e8a766"' + ST + '/><ellipse cx="2" cy="-5" rx="6" ry="3.5" fill="#fff3df"/>' +
+      '<circle cx="9" cy="-10" r="6.3" fill="#edb274"' + ST + '/><circle cx="5.6" cy="-15.4" r="2.6" fill="#f2b3a8" stroke="#a8683a" stroke-width="1"/><circle cx="11" cy="-15.8" r="2.6" fill="#f2b3a8" stroke="#a8683a" stroke-width="1"/>' +
+      '<ellipse cx="11" cy="-6.8" rx="4.2" ry="3" fill="#fff3df"/>' + eye(11.4, -11.4, 1.2) + '<ellipse cx="14.6" cy="-9.6" rx="1.4" ry="1" fill="#e0788a"/><circle cx="7.4" cy="-8" r="1.5" fill="#f2a2a0" opacity=".6"/>';
+  }
+  if (kind === 'rabbit') {
+    return sh + legs('#d9d2c0', [-6, 6], -4) + '<circle cx="-11" cy="-11" r="4" fill="#fff" stroke="#c9c4bb" stroke-width="1.2"/><ellipse cx="0" cy="-10" rx="11" ry="8" fill="#e8e1d0" stroke="#b5ad98" stroke-width="1.4"/>' +
+      '<ellipse cx="6" cy="-26" rx="2.4" ry="7.5" fill="#e8e1d0" stroke="#b5ad98" stroke-width="1.3" transform="rotate(-12 6 -26)"/><ellipse cx="13" cy="-26" rx="2.4" ry="7.5" fill="#e8e1d0" stroke="#b5ad98" stroke-width="1.3" transform="rotate(14 13 -26)"/>' +
+      '<ellipse cx="6" cy="-26" rx="1.1" ry="5" fill="#f2b3c0" transform="rotate(-12 6 -26)"/><circle cx="10" cy="-16" r="6.6" fill="#e8e1d0" stroke="#b5ad98" stroke-width="1.4"/>' +
+      eye(12, -17.4, 1.3) + '<ellipse cx="15.8" cy="-14.6" rx="1.4" ry="1.1" fill="#e0788a"/><path d="M15.8-13.4q-1 2-3 1.4" stroke="#7a6a5a" stroke-width=".9" fill="none"/>';
+  }
+  if (kind === 'tortoise') {
+    return sh + legs('#a8b86a', [-7, 8], -5) + '<path d="M-14-6c0-14 8-18 15-18s15 4 15 18z" fill="#7a9a3a" stroke="#4a6a24" stroke-width="1.5"/>' +
+      '<path d="M-8-6c0-8 3-12 9-12s9 4 9 12M1-24v18M-7-15h16" stroke="#4a6a24" stroke-width="1.2" fill="none"/>' +
+      '<path d="M14-9q8-1 10-8q-1-6-6-5q-4 2-4 13z" fill="#c8b86a" stroke="#8a7a3a" stroke-width="1.3"/>' + eye(19.4, -17.6, 1.1) + '<path d="M20.8-13.4q2 .8 3-.6" stroke="#6a5a2a" stroke-width="1" fill="none"/>';
+  }
+  if (kind === 'parrot') {
+    return sh + '<path d="M-6-22L-14 0M-3-22L-8 2" stroke="#2f6fd1" stroke-width="3.4" stroke-linecap="round"/>' + legs('#f29a2e', [-2, 3], -8) +
+      '<ellipse cx="0" cy="-20" rx="9" ry="13" fill="#e2483d" stroke="#8a3d32" stroke-width="1.4"/><ellipse cx="-3" cy="-18" rx="5.4" ry="9" fill="#3a9d4d" stroke="#2c6a38" stroke-width="1.1"/>' +
+      '<circle cx="4" cy="-33" r="7.4" fill="#e2483d" stroke="#8a3d32" stroke-width="1.4"/><circle cx="5.6" cy="-33.6" r="3.9" fill="#fff"/>' + eye(6, -33.8, 1.7) +
+      '<path d="M10-36q8 0 8 6q-2 3-6 1q-3-2-2-7z" fill="#f2c230" stroke="#b88a1a" stroke-width="1.3" stroke-linejoin="round"/><path d="M-1-39q3-6 6-1" fill="#f2c230"/>';
+  }
+  if (kind === 'horse') {
+    return '<ellipse cx="0" cy="1" rx="26" ry="5" fill="rgba(0,0,0,.16)"/><path d="M-20-36q-12 6-8 28" stroke="#3b3346" stroke-width="6" fill="none" stroke-linecap="round"/>' + legs('#8a5a2c', [-15, -9, 10, 16], -22) +
+      '<ellipse cx="0" cy="-30" rx="20" ry="11" fill="#a8683a" stroke="#6a4a2a" stroke-width="1.6"/><path d="M12-34l10-18q4-4 8 0l-1 8-6 10z" fill="#a8683a" stroke="#6a4a2a" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M16-38q-3-10 2-16" stroke="#3b3346" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M22-52q8-6 14 2q2 6-2 8-6 2-14-2z" fill="#a8683a" stroke="#6a4a2a" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M24-57l2-7 3 6z" fill="#8a5a2c" stroke="#6a4a2a" stroke-width="1.2"/><path d="M36-48q-3 0-4-3" fill="#f0ddc4" stroke="#6a4a2a" stroke-width="1"/><ellipse cx="35" cy="-48" rx="2.4" ry="3" fill="#f0ddc4" stroke="#6a4a2a" stroke-width="1"/>' + eye(29, -52.6, 1.5) + '<circle cx="36.2" cy="-48.2" r=".9" fill="#6a4a2a"/>';
   }
   return '';
 }
@@ -2684,6 +2776,152 @@ function petArt(kind) {
 // ====================================================================
 // The game in progress.
 // ====================================================================
+// --------------------------------------------------------------------
+// Little scenes for the cards: a picture of where you are, with you in it.
+// Each draws a 320 x 130 backdrop and says where you stand. No words.
+// --------------------------------------------------------------------
+function rc(x, y, w, hh, c, rx) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" fill="' + c + '"' + (rx ? ' rx="' + rx + '"' : '') + '/>'; }
+function cl(x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')" fill="#fff" opacity=".9"><ellipse cx="0" cy="0" rx="18" ry="8"/><ellipse cx="14" cy="-5" rx="13" ry="8"/><ellipse cx="-12" cy="-3" rx="11" ry="6"/></g>'; }
+function pn(x, y, s, k) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' + k + '</g>'; }
+function ic(name, x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">' + iconInner(name) + '</g>'; }
+function pine2(x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-3" y="-14" width="6" height="14" fill="#7a4f30"/><path d="M0-62L16-18H-16zM0-46L19-8H-19z" fill="#3f8a4a"/></g>'; }
+function tree2(x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-4" y="-26" width="8" height="26" fill="#8a5a3c"/><circle cx="0" cy="-38" r="20" fill="#5aa04a"/><circle cx="-8" cy="-46" r="9" fill="#7cc35f"/></g>'; }
+var SCN = {
+  petshop: function (a) {
+    var s = rc(0, 0, 320, 100, '#fdeccf') + rc(0, 100, 320, 30, '#d9b98a');
+    s += '<g>';
+    for (var i = 0; i < 8; i++) { s += rc(i * 40, 0, 40, 20, i % 2 ? '#fff' : '#e2483d'); }
+    s += '<path d="M0 20q20 10 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0" fill="#e2483d" opacity=".0"/></g>';
+    s += rc(0, 52, 320, 5, '#a8683a') + rc(0, 84, 320, 5, '#a8683a');
+    [18, 70, 262, 302].forEach(function (x, j) {
+      var nm = ['hamster', 'rabbit', 'fish', 'chicken'][j];
+      s += rc(x - 14, 26, 28, 26, '#fff8e8', 3).replace('/>', ' stroke="#a8683a" stroke-width="2"/>') + ic(nm, x - 11, 28, 0.46);
+    });
+    (a.stock || []).forEach(function (k, j) { s += pn(150 + j * 50, 112, k === 'horse' ? 0.6 : 0.95, petArt(k)); });
+    s += rc(130, 112, 190, 18, '#8a5a3c');
+    return { bg: s, x: 62 };
+  },
+  farewell: function () {
+    var s = rc(0, 0, 320, 130, '#f6d3b8') + '<circle cx="250" cy="48" r="26" fill="#ffe0a0"/><path d="M60 100a110 90 0 0 1 220 0" fill="none" stroke="#f2637e" stroke-width="7" opacity=".6"/><path d="M72 100a98 78 0 0 1 196 0" fill="none" stroke="#ffd34d" stroke-width="7" opacity=".6"/><path d="M84 100a86 66 0 0 1 172 0" fill="none" stroke="#7cc35f" stroke-width="7" opacity=".6"/>' +
+      '<path d="M0 100q80-26 160-8t160-6V130H0z" fill="#9ecf86"/>' + ic('heart', 215, 56, 0.9) + ic('star', 36, 24, 0.7);
+    return { bg: s, x: 118 };
+  },
+  school: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + cl(40, 24) + cl(250, 18, 0.8) + rc(0, 108, 320, 22, '#9ecf86') + pn(230, 112, 0.62, MARKS.primary(0, 0));
+    for (var i = 0; i < 14; i++) { s += '<rect x="' + (10 + i * 23) + '" y="' + (12 + (i * 37) % 70) + '" width="7" height="4" fill="' + ['#f2637e', '#ffd34d', '#5aa9e6', '#7cc35f'][i % 4] + '" transform="rotate(' + (i * 41 % 90) + ' ' + (10 + i * 23) + ' ' + (12 + (i * 37) % 70) + ')"/>'; }
+    s += ic('cap', 60, 18, 0.6);
+    return { bg: s, x: 118 };
+  },
+  seaview: function () {
+    var s = rc(0, 0, 320, 70, '#bfe3f7') + '<circle cx="262" cy="30" r="20" fill="#ffe27a"/>' + rc(0, 70, 320, 30, '#6cb6dd') + '<path d="M20 84q14-9 28 0t28 0M180 90q14-9 28 0t28 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/>' + rc(0, 100, 320, 30, '#f1dea6') +
+      pn(250, 106, 0.8, MARKS.lighthouse(0, 0)) + ic('bench', 150, 84, 1.0);
+    return { bg: s, x: 96 };
+  },
+  plane: function () {
+    var s = rc(0, 0, 320, 130, '#9fd3f2') + cl(50, 30) + cl(240, 50, 1.2) + cl(130, 96, 0.9) + '<g transform="translate(212 28) scale(1.3)">' + iconInner('plane') + '</g>' + rc(0, 118, 320, 12, '#7fb466');
+    return { bg: s, x: 80 };
+  },
+  beach: function () {
+    var s = rc(0, 0, 320, 56, '#a8dcf4') + '<circle cx="42" cy="26" r="16" fill="#ffe27a"/>' + rc(0, 56, 320, 22, '#4fa3d4') + '<path d="M16 66q14-8 28 0t28 0M200 70q14-8 28 0t28 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/>' + rc(0, 78, 320, 52, '#f1dea6') +
+      '<path d="M230 112V66" stroke="#8a5a3c" stroke-width="4"/><path d="M200 68q30-34 60 0z" fill="#e2483d"/><path d="M215 68q15-34 30 0" fill="#fff" opacity=".7"/>' + ic('bucket', 262, 92, 0.7) + ic('boat', 130, 40, 0.7);
+    return { bg: s, x: 120 };
+  },
+  mountain: function () {
+    var s = rc(0, 0, 320, 130, '#b9def4') + '<path d="M0 100L70 30l40 44 40-50 70 76z" fill="#8f9fb0"/><path d="M70 30l-14 20 14-6 10 8zM150 24l-12 16 12-4 8 8z" fill="#fff"/><path d="M0 110q80-22 160-8t160-4V130H0z" fill="#6aad4f"/>' + pine2(40, 118, 0.7) + pine2(280, 118, 0.8) + pine2(300, 120, 0.6) + cl(240, 22, 0.9);
+    return { bg: s, x: 160 };
+  },
+  city: function () {
+    var s = rc(0, 0, 320, 130, '#cfe4f5') + rc(0, 108, 320, 22, '#bdbdc5');
+    [[10, 60, 40, '#c9cdd6'], [56, 40, 34, '#b5b0a0'], [96, 70, 44, '#9b9fb0'], [200, 50, 38, '#d8cfb8'], [244, 30, 36, '#b9bec9'], [284, 66, 36, '#c9cdd6']].forEach(function (b) {
+      s += rc(b[0], 108 - b[1], b[2], b[1], b[3]);
+      for (var j = 0; j < 6; j++) { s += rc(b[0] + 6 + (j % 2) * 16, 108 - b[1] + 8 + Math.floor(j / 2) * 16, 8, 8, '#fff6c0'); }
+    });
+    return { bg: s, x: 160 };
+  },
+  castle: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + cl(60, 22) + rc(0, 108, 320, 22, '#7fb466') + rc(190, 44, 100, 64, '#c9c0ae') + rc(184, 30, 24, 78, '#b5ab98') + rc(272, 30, 24, 78, '#b5ab98') +
+      '<path d="M184 30l12-16 12 16zM272 30l12-16 12 16z" fill="#a8463a"/><path d="M226 108V84a14 14 0 0 1 28 0v24z" fill="#5a3a2a"/><path d="M190 44h8v-6h8v6h8v-6h8v6h8v-6h8v6h8v-6h8v6h8v-6h8v6h8" fill="none" stroke="#b5ab98" stroke-width="3"/><path d="M290 20V6l16 5z" fill="#e2483d"/>';
+    return { bg: s, x: 90 };
+  },
+  camp: function () {
+    var s = rc(0, 0, 320, 130, '#2f3f6a') + '<circle cx="270" cy="26" r="12" fill="#fff6c0"/>' + [[30, 20], [70, 40], [150, 14], [200, 30], [300, 60]].map(function (q) { return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="1.6" fill="#fff"/>'; }).join('') + rc(0, 104, 320, 26, '#3f6a3f') +
+      '<path d="M200 106l36-56 36 56z" fill="#e8943a" stroke="#9a5a1a" stroke-width="2"/><path d="M236 50l-14 56h28z" fill="#b8661a"/>' + pine2(30, 114, 0.8) + pine2(300, 114, 0.7) +
+      '<path d="M140 110l12-14M164 110l-12-14" stroke="#8a5a3c" stroke-width="4"/><path d="M146 100q6-22 6-24 6 12 6 24z" fill="#f29a2e"/><path d="M149 100q3-12 3-14 3 6 3 14z" fill="#ffe27a"/>';
+    return { bg: s, x: 96 };
+  },
+  snow: function () {
+    var s = rc(0, 0, 320, 130, '#d8ecf8') + rc(0, 96, 320, 34, '#fff') + pine2(40, 106, 0.9) + pine2(280, 108, 1) + pn(210, 110, 1, '<circle cx="0" cy="-12" r="14" fill="#fff" stroke="#c8d8e4" stroke-width="2"/><circle cx="0" cy="-34" r="10" fill="#fff" stroke="#c8d8e4" stroke-width="2"/><path d="M0-34l10 2-10 2z" fill="#f29a2e"/><circle cx="-3" cy="-37" r="1.2" fill="#2c2a3a"/><circle cx="3" cy="-37" r="1.2" fill="#2c2a3a"/>');
+    for (var i = 0; i < 16; i++) { s += '<circle cx="' + (i * 21 % 320) + '" cy="' + (i * 33 % 100) + '" r="2" fill="#fff"/>'; }
+    return { bg: s, x: 130 };
+  },
+  rail: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + rc(0, 100, 320, 30, '#8aa86a') + rc(0, 96, 320, 6, '#6a5a4a') + '<path d="M0 108H320" stroke="#8a8a92" stroke-width="3"/>' +
+      '<g transform="translate(176 52)"><rect width="130" height="46" rx="8" fill="#2f6fd1"/><rect x="104" y="-18" width="20" height="22" fill="#2a4f94"/><rect x="10" y="8" width="20" height="16" fill="#e8f4ff"/><rect x="38" y="8" width="20" height="16" fill="#e8f4ff"/><rect x="66" y="8" width="20" height="16" fill="#e8f4ff"/><circle cx="26" cy="48" r="8" fill="#3b3346"/><circle cx="100" cy="48" r="8" fill="#3b3346"/></g>' + cl(60, 30);
+    return { bg: s, x: 86 };
+  },
+  water: function () {
+    var s = rc(0, 0, 320, 60, '#bfe3f7') + rc(0, 60, 320, 70, '#5aa9e6') + '<g transform="translate(170 36) scale(1.8)">' + iconInner('boat') + '</g><path d="M20 90q14-9 28 0t28 0M220 100q14-9 28 0t28 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/>' + cl(60, 24);
+    return { bg: s, x: 80 };
+  },
+  cottage: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + rc(0, 104, 320, 26, '#8fc46c') + cl(260, 20) + pn(220, 112, 1.3, '<rect x="-36" y="-46" width="72" height="48" fill="#fff6e0" stroke="#5a4a3a" stroke-width="2.5"/><path d="M-44-44L0-80 44-44z" fill="#d1563f" stroke="#5a4a3a" stroke-width="2.5" stroke-linejoin="round"/><rect x="-8" y="-26" width="16" height="28" fill="#5b6aa8"/><rect x="-28" y="-36" width="14" height="13" fill="#bfe3f7"/><rect x="14" y="-36" width="14" height="13" fill="#bfe3f7"/>') + tree2(40, 116, 0.8);
+    return { bg: s, x: 130 };
+  },
+  festival: function () {
+    var s = rc(0, 0, 320, 130, '#3d2f5a') + rc(0, 108, 320, 22, '#5a7a3a') + rc(140, 40, 160, 68, '#2a2040') + '<path d="M140 40l80-26 80 26z" fill="#e05a9c"/>' +
+      '<path d="M180 40l-24 68h30zM260 40l24 68h-30z" fill="#ffd34d" opacity=".35"/>' + ic('guitar', 204, 52, 1.2) + '<g fill="#ffd34d"><circle cx="20" cy="20" r="2.4"/><circle cx="60" cy="40" r="2"/><circle cx="110" cy="16" r="2.4"/></g>';
+    return { bg: s, x: 70 };
+  },
+  pitch: function () {
+    var s = rc(0, 0, 320, 40, '#bfe3f7') + cl(70, 20, 0.8) + rc(0, 40, 320, 90, '#6cb852');
+    for (var i = 0; i < 6; i++) { s += rc(i * 54, 40, 27, 90, '#76c25b'); }
+    s += '<path d="M10 118H310M160 50V118" stroke="#fff" stroke-width="3" fill="none"/><circle cx="160" cy="84" r="20" fill="none" stroke="#fff" stroke-width="3"/><path d="M270 74v-30h30v30" fill="none" stroke="#fff" stroke-width="4"/>' + ic('ball', 190, 90, 0.55);
+    return { bg: s, x: 100 };
+  },
+  stage: function () {
+    var s = rc(0, 0, 320, 130, '#4a2a4a') + '<path d="M0 0h50q-6 60-10 130H0zM320 0h-50q6 60 10 130h40z" fill="#c8383d"/><path d="M50 0h220v10H50z" fill="#8a2a2e"/>' + rc(0, 108, 320, 22, '#a8683a') +
+      '<path d="M120 0l-40 108h60zM200 0l40 108h-60z" fill="#ffe27a" opacity=".22"/>' + ic('music', 220, 30, 0.8) + ic('mask', 24, 56, 0.6);
+    return { bg: s, x: 160 };
+  },
+  pool: function () {
+    var s = rc(0, 0, 320, 130, '#d8f0f8') + rc(0, 50, 320, 80, '#5cc4e0');
+    for (var i = 0; i < 4; i++) { s += '<path d="M0 ' + (68 + i * 16) + 'H320" stroke="#fff" stroke-width="2" stroke-dasharray="10 8" opacity=".7"/>'; }
+    s += '<path d="M20 70q14-8 28 0t28 0M220 100q14-8 28 0t28 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/>' + ic('goggles', 220, 20, 0.9) + rc(0, 44, 320, 8, '#fff');
+    return { bg: s, x: 80 };
+  },
+  shopfront: function () {
+    var s = rc(0, 0, 320, 130, '#f6e2c4') + rc(0, 108, 320, 22, '#c9a26c');
+    for (var i = 0; i < 6; i++) { s += rc(i * 54, 0, 27, 26, i % 2 ? '#fff' : '#3a9d4d'); }
+    s += rc(150, 40, 150, 68, '#fff8e8') + ic('apple', 160, 56, 0.7) + ic('bread', 200, 56, 0.7) + ic('cake', 240, 56, 0.7) + rc(140, 92, 170, 16, '#a8683a');
+    return { bg: s, x: 80 };
+  },
+  garden: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + cl(70, 24) + rc(0, 70, 320, 60, '#8fc46c');
+    for (var i = 0; i < 4; i++) { s += rc(20, 80 + i * 12, 280, 5, '#6a4a2a'); for (var j = 0; j < 9; j++) { s += '<circle cx="' + (40 + j * 30) + '" cy="' + (76 + i * 12) + '" r="5" fill="' + ['#4f9a4a', '#e2483d', '#f29a2e'][(i + j) % 3] + '"/>'; } }
+    s += '<g transform="translate(270 70) scale(1)"><rect x="-22" y="-34" width="44" height="34" fill="#c98a52" stroke="#8a5a3c" stroke-width="2"/><path d="M-26-32l26-16 26 16z" fill="#8a5a3c"/></g>';
+    return { bg: s, x: 120 };
+  },
+  vet: function () {
+    var s = rc(0, 0, 320, 130, '#e8f4f6') + rc(0, 100, 320, 30, '#c9d9de') + rc(130, 66, 120, 12, '#fff').replace('/>', ' stroke="#9ab4bd" stroke-width="2"/>') + '<path d="M150 78v22M230 78v22" stroke="#9ab4bd" stroke-width="5"/>' +
+      '<g transform="translate(250 30)"><circle r="20" fill="#fff" stroke="#9ab4bd" stroke-width="2"/><path d="M-4-12h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="#e2483d"/></g>' + ic('paw', 30, 20, 0.9) + pn(190, 66, 0.95, petArt('dog'));
+    return { bg: s, x: 80 };
+  },
+  welly: function () {
+    var s = rc(0, 0, 320, 130, '#bfe3f7') + cl(60, 20) + cl(230, 34, 0.8) + rc(0, 90, 320, 40, '#8fc46c') +
+      '<path d="M70 100H300" stroke="#fff" stroke-width="3" stroke-dasharray="6 6"/><path d="M110 92q80-110 170-18" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="3 6" opacity=".8"/>' +
+      '<g transform="translate(238 22) rotate(40) scale(.6)">' + iconInner('welly') + '</g>' + '<path d="M300 116V86" stroke="#8a5a3c" stroke-width="3"/><path d="M300 86l14 5-14 5z" fill="#e2483d"/>' + '<g transform="translate(262 108) scale(.4)">' + iconInner('welly') + '</g>';
+    return { bg: s, x: 78 };
+  }
+};
+var SCENEOF = { football: 'pitch', sport: 'pitch', music: 'stage', band: 'stage', drama: 'stage', swim: 'pool', scouts: 'camp', saturday: 'shopfront', garden: 'garden', travel: 'plane', volunteer: 'garden' };
+var HOLSCENE = { bucket: 'beach', tent: 'camp', train: 'rail', hill: 'mountain', cottage: 'cottage', sun: 'beach', music: 'festival', castle: 'castle', boat: 'water', snowman: 'snow', wave: 'beach', plane: 'plane', fish: 'water', veg: 'garden', mask: 'stage' };
+function sceneSVG(kind, p, arg) {
+  var f = SCN[kind];
+  if (!f) { return ''; }
+  var d = f(arg || {}), fig = p ? '<g transform="translate(' + d.x + ' 124) scale(.92)">' + person(p.look, stageOf(p.age)) + '</g>' : '';
+  return '<svg class="scn" viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs></defs>' + d.bg + fig + (d.fg || '') + '</svg>';
+}
+
 var Gm = null;            // what is saved: seed, length, players, whose turn
 var phase = 'title';      // title, spin, walk, card, gift, between, end
 var CAST = load(CASTK) || [];
@@ -2705,14 +2943,14 @@ function newPlayer(c, i) {
     name: (c.name || '').trim() || ('Player ' + (i + 1)), look: c.look, node: 0, age: 0, money: 0,
     home: null, things: [], pets: [], mem: [], friends: [], deeds: [], quals: [], ach: [],
     partner: null, kids: [], job: null, raise: 0, route: null, region: null, retired: false,
-    story: [], seen: {}, hist: [0], flags: {}, picks: {}
+    story: [], seen: {}, hist: [0], flags: {}, picks: {}, field: null, upk: 0
   };
 }
 function has(p, need) {
   if (need === 'kids') { return p.kids.length > 0; }
   if (need === 'partner') { return !!p.partner; }
   if (need === 'home') { return !!p.home; }
-  if (PETS[need]) { return p.pets.indexOf(need) >= 0; }
+  if (PETS[need]) { return p.pets.some(function (x) { return x.k === need; }); }
   if (THINGS[need]) { return p.things.indexOf(need) >= 0; }
   return !!p.flags[need];
 }
@@ -2744,7 +2982,7 @@ function apply(p, fx, text, icon, noStory) {
   if (fx.mem) { p.mem.push(text); ch.push({ i: 'star', t: '+1' }); }
   if (fx.a) { p.ach.push(fx.a); ch.push({ i: 'rosette', t: fx.a }); }
   if (fx.th && THINGS[fx.th] && p.things.indexOf(fx.th) < 0) { p.things.push(fx.th); ch.push({ i: THINGS[fx.th].i, t: THINGS[fx.th].n }); }
-  if (fx.pet && PETS[fx.pet]) { p.pets.push(fx.pet); ch.push({ i: PETS[fx.pet].i, t: PETS[fx.pet].n }); }
+  if (fx.pet && PETS[fx.pet]) { p.pets.push(makePet(fx.pet)); ch.push({ i: PETS[fx.pet].i, t: PETS[fx.pet].n }); }
   if (fx.flag) { p.flags[fx.flag] = 1; }
   if (text && !noStory) { tell(p, icon, text); }
   return { chips: ch, note: note };
@@ -2827,17 +3065,24 @@ function refreshArt(a, quiet) {
     a.art = G(a.g, person(p.look, st));
     collect(a, a.art);
   }
-  var want = [];
+  var want = [], grown = [];
   if (p.partner) { want.push({ k: 'partner', look: p.partner, st: st }); }
-  p.kids.forEach(function (kd, j) { want.push({ k: 'kid' + j, look: kd.look, st: stageOf(Math.max(0, p.age - kd.born)) }); });
-  p.pets.forEach(function (pt, j) { if (pt !== 'fish') { want.push({ k: 'pet' + j, pet: pt }); } });
+  // Children walk with you until they are grown. After that they have
+  // their own lives and wander the map.
+  p.kids.forEach(function (kd, j) {
+    var ka = p.age - kd.born;
+    if (ka >= 18) { grown.push({ j: j, look: kd.look, st: stageOf(ka) }); }
+    else { want.push({ k: 'kid' + j, look: kd.look, st: stageOf(Math.max(0, ka)) }); }
+  });
+  p.pets.forEach(function (pt, j) { if (!PETS[pt.k].swim) { want.push({ k: 'pet' + j + pt.k, pet: pt.k }); } });
   want.forEach(function (w, j) {
     var f = a.fol[j], fk = w.k + '|' + (w.pet || w.st);
     if (!f) {
-      var q = trailAt(a, 34 * (j + 1));
-      f = { x: q.x, y: q.y, dir: 1, phase: 0, g: S('g', {}, $('actors')) };
+      // A new arrival starts beside its owner, in front, and so is always seen.
+      f = { x: a.x + (j % 2 ? 60 : -60), y: a.y + 4, dir: 1, phase: 0, wait: 0, tx: null, slot: j, g: S('g', {}, $('actors')) };
       a.fol[j] = f;
     }
+    f.slot = j;
     if (f.fk !== fk) {
       f.fk = fk; f.pet = !!w.pet;
       clear(f.g);
@@ -2846,6 +3091,44 @@ function refreshArt(a, quiet) {
     }
   });
   while (a.fol.length > want.length) { var gone = a.fol.pop(); gone.g.parentNode.removeChild(gone.g); }
+  a.roam = a.roam || [];
+  grown.forEach(function (w) {
+    var r = a.roam.filter(function (x) { return x.j === w.j; })[0];
+    if (!r) {
+      r = { j: w.j, x: 0, y: 0, phase: 0, dir: 1, wait: 0, e: null, s: 0, g: S('g', {}, $('actors')) };
+      a.roam.push(r);
+      r.fk = ''; roamTo(r, true);
+    }
+    var fk = w.st + w.look.col + w.look.hair;
+    if (r.fk !== fk) { r.fk = fk; clear(r.g); r.art = G(r.g, person(w.look, w.st)); collect(r, r.art); }
+  });
+  a.roam = a.roam.filter(function (r) {
+    if (grown.some(function (w) { return w.j === r.j; })) { return true; }
+    r.g.parentNode.removeChild(r.g); return false;
+  });
+}
+// Grown-up children walk along the roads on their own errands.
+function roamTo(r, fresh) {
+  var e = null;
+  if (!fresh && r.e) {
+    var n = BOARD.nodes[r.e.b], ids = n ? (n.lanes ? Object.keys(n.lanes).map(function (k) { return n.lanes[k]; }) : n.next) : [];
+    if (ids && ids.length) { e = BOARD.edges[r.e.b + '>' + pick(ids)]; }
+  }
+  if (!e) { e = pick(BOARD.list.filter(function (x) { return x.b !== undefined && x.pts.length > 1; })); }
+  r.e = e;
+  r.pts = e.pts.map(function (q) { return [q[0], q[1] + 8]; });
+  r.cum = [0];
+  for (var i = 1; i < r.pts.length; i++) { r.cum.push(r.cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1])); }
+  r.len = r.cum[r.cum.length - 1] || 1;
+  r.s = fresh ? Math.random() * r.len : 0;
+  roamPlace(r);
+}
+function roamPlace(r) {
+  var i = 1;
+  while (i < r.cum.length - 1 && r.cum[i] < r.s) { i++; }
+  var u = (r.s - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1), p0 = r.pts[i - 1], p1 = r.pts[i];
+  r.x = p0[0] + (p1[0] - p0[0]) * u; r.y = p0[1] + (p1[1] - p0[1]) * u;
+  if (Math.abs(p1[0] - p0[0]) > 0.5) { r.dir = p1[0] > p0[0] ? 1 : -1; }
 }
 function pose(o, walking, dirx) {
   var sw = walking && !reduced ? Math.sin(o.phase) * 24 : 0;
@@ -2876,21 +3159,57 @@ function updateActors(dt) {
     var hop = moving && !reduced ? -Math.abs(Math.sin(walker.t * Math.PI)) * 8 : 0;
     a.g.setAttribute('transform', 'translate(' + f1(a.x) + ' ' + f1(a.y + hop) + ') scale(' + PS + ')');
     var d = 0;
-    a.fol.forEach(function (f) {
-      d += (f.pet ? 30 : 36) * PS;
-      var q = trailAt(a, d), dx = q.x - f.x, v = Math.hypot(dx, q.y - f.y) / Math.max(dt, 0.001);
-      f.x = q.x; f.y = q.y;
-      if (Math.abs(dx) > 0.3) { f.dir = dx > 0 ? 1 : -1; }
-      if (v > 25) { f.phase += dt * 11; }
-      pose(f, v > 25, f.pet ? 0 : (v > 25 ? f.dir : 0));
+    a.fol.forEach(function (f, j) {
+      var ox = f.x, oy = f.y;
+      if (walking) {
+        // On the move they follow the road behind you.
+        d += (f.pet ? 30 : 36) * PS;
+        var q = trailAt(a, d), k = 1 - Math.exp(-dt * 12);
+        f.x += (q.x - f.x) * k; f.y += (q.y - f.y) * k;
+        f.tx = null; f.wait = 0.3;
+      } else {
+        // At rest they stand about beside you, in front, and wander a little.
+        var side = f.slot % 2 ? 1 : -1, ax = a.x + side * (62 + 46 * Math.floor(f.slot / 2)) * (PS / 1.3), ay = a.y + 2 + (f.slot % 3) * 4;
+        if (reduced) { f.x = ax; f.y = ay; f.tx = null; }
+        else {
+          var far = Math.hypot(ax - f.x, ay - f.y) > 90;
+          if (far) { f.tx = ax; f.ty = ay; }
+          else if (f.tx == null && f.wait <= 0) { f.tx = ax + (Math.random() - 0.5) * 60; f.ty = ay + (Math.random() - 0.7) * 12; }
+          if (f.tx != null) {
+            var dx2 = f.tx - f.x, dy2 = f.ty - f.y, dist = Math.hypot(dx2, dy2), sp = (far ? 130 : (f.pet ? 42 : 28)) * dt;
+            if (dist <= sp + 0.5) { f.x = f.tx; f.y = f.ty; f.tx = null; f.wait = 1 + Math.random() * 3; }
+            else { f.x += dx2 / dist * sp; f.y += dy2 / dist * sp; }
+          } else { f.wait -= dt; }
+        }
+      }
+      var ddx = f.x - ox, v = Math.hypot(ddx, f.y - oy) / Math.max(dt, 0.001);
+      if (Math.abs(ddx) > 0.05 && v > 12) { f.dir = ddx > 0 ? 1 : -1; }
+      else if (!walking) { f.dir = a.x >= f.x ? 1 : -1; }   // standing still, they turn to you
+      if (v > 22) { f.phase += dt * 11; }
+      pose(f, v > 22, f.pet ? 0 : (v > 22 ? f.dir : (a.x >= f.x ? 1 : -1)));
       f.g.setAttribute('transform', 'translate(' + f1(f.x) + ' ' + f1(f.y) + ') scale(' + (f.pet && f.dir < 0 ? -PS : PS) + ' ' + PS + ')');
+    });
+    (a.roam || []).forEach(function (r) {
+      var moving2 = false;
+      if (!reduced) {
+        if (r.wait > 0) { r.wait -= dt; }
+        else {
+          r.s += 40 * dt; moving2 = true;
+          if (r.s >= r.len) { roamTo(r, false); r.wait = Math.random() < 0.5 ? 1 + Math.random() * 3 : 0; }
+          else { roamPlace(r); }
+        }
+      }
+      if (moving2) { r.phase += dt * 11; }
+      pose(r, moving2, moving2 ? r.dir : 0);
+      r.g.setAttribute('transform', 'translate(' + f1(r.x) + ' ' + f1(r.y) + ') scale(' + PS + ')');
     });
   });
   // Nearer the bottom of the screen means in front.
   var list = [];
   actors.forEach(function (a, i) {
     list.push([a.y + (i === Gm.cur ? 0.5 : 0), a.g, 'a' + i]);
-    a.fol.forEach(function (f, j) { list.push([f.y, f.g, 'f' + i + '-' + j]); });
+    a.fol.forEach(function (f, j) { list.push([f.y + (f.pet ? 1 : 0), f.g, 'f' + i + '-' + j]); });
+    (a.roam || []).forEach(function (r, j) { list.push([r.y, r.g, 'r' + i + '-' + j]); });
   });
   list.sort(function (x, y) { return x[0] - y[0]; });
   var key = list.map(function (x) { return x[2]; }).join(',');
@@ -2916,6 +3235,65 @@ function updateFloats(dt) {
 // --------------------------------------------------------------------
 // Walking. One square at a time along the drawn road.
 // --------------------------------------------------------------------
+// A little life in the countryside: clouds drifting, birds going over,
+// butterflies, and the sheep and cows wandering about their fields. All
+// still when reduced motion is asked for.
+var amb = { clouds: [], birds: [], flies: [], herd: [] };
+function buildAmbient() {
+  var g = $('amb'), B = BOARD, W = B.x1 - B.x0, Hh = B.seaY - B.y0, i, el;
+  clear(g);
+  amb = { clouds: [], birds: [], flies: [], herd: [] };
+  for (i = 0; i < 9; i++) {
+    el = S('g', { opacity: '0.5' }, g);
+    el.innerHTML = '<g transform="scale(' + f1(1.8 + Math.random() * 1.8) + ')" fill="#fff"><ellipse cx="0" cy="0" rx="18" ry="8"/><ellipse cx="14" cy="-5" rx="13" ry="8"/><ellipse cx="-12" cy="-3" rx="11" ry="6"/></g>';
+    amb.clouds.push({ g: el, x: B.x0 + Math.random() * W, y: B.y0 + 60 + Math.random() * Hh * 0.9, v: 5 + Math.random() * 9 });
+  }
+  for (i = 0; i < 5; i++) {
+    el = S('g', {}, g);
+    el.innerHTML = '<path d="M-10 0q5-8 10 0q5-8 10 0" fill="none" stroke="#3b3346" stroke-width="2.6" stroke-linecap="round"/>';
+    amb.birds.push({ g: el, x: B.x0 + Math.random() * W, y: B.y0 + 100 + Math.random() * Hh * 0.8, v: 55 + Math.random() * 50, ph: Math.random() * 6 });
+  }
+  for (i = 0; i < 9; i++) {
+    el = S('g', {}, g);
+    var c = pick(['#f2637e', '#ffd34d', '#5aa9e6', '#fff', '#b58be6']);
+    el.innerHTML = '<g class="wg"><ellipse cx="-3.5" cy="-2" rx="4" ry="3" fill="' + c + '" stroke="#3b3346" stroke-width="1"/><ellipse cx="3.5" cy="-2" rx="4" ry="3" fill="' + c + '" stroke="#3b3346" stroke-width="1"/></g><rect x="-.8" y="-3" width="1.6" height="7" fill="#3b3346"/>';
+    amb.flies.push({ g: el, w: el.querySelector('.wg'), hx: B.x0 + 100 + Math.random() * (W - 200), hy: B.y0 + 100 + Math.random() * (Hh - 300), t: Math.random() * 20, v: 0.7 + Math.random() * 0.6 });
+  }
+  [].slice.call($('props').querySelectorAll('.wd')).forEach(function (n) {
+    var x = +n.getAttribute('data-x'), y = +n.getAttribute('data-y');
+    amb.herd.push({ n: n, hx: x, hy: y, x: x, y: y, f: +n.getAttribute('data-f'), tx: null, ty: 0, wait: Math.random() * 6, ph: Math.random() * 6 });
+  });
+}
+function updateAmbient(dt) {
+  var B = BOARD, W = B.x1 - B.x0;
+  amb.clouds.forEach(function (c) {
+    if (!reduced) { c.x += c.v * dt; if (c.x > B.x1 + 200) { c.x = B.x0 - 200; } }
+    c.g.setAttribute('transform', 'translate(' + f1(c.x) + ' ' + f1(c.y) + ')');
+  });
+  amb.birds.forEach(function (b) {
+    if (!reduced) { b.x += b.v * dt; b.ph += dt * 9; if (b.x > B.x1 + 100) { b.x = B.x0 - 100; b.y = B.y0 + 100 + Math.random() * (B.seaY - B.y0) * 0.8; } }
+    b.g.setAttribute('transform', 'translate(' + f1(b.x) + ' ' + f1(b.y + Math.sin(b.ph * 0.4) * 6) + ') scale(1.4 ' + f1(reduced ? 1 : 0.5 + Math.abs(Math.sin(b.ph)) * 0.8) + ')');
+  });
+  amb.flies.forEach(function (f) {
+    if (!reduced) { f.t += dt * f.v; }
+    var x = f.hx + Math.sin(f.t * 1.3) * 60, y = f.hy + Math.sin(f.t * 2.1) * 26;
+    f.g.setAttribute('transform', 'translate(' + f1(x) + ' ' + f1(y) + ')');
+    f.w.setAttribute('transform', 'scale(1 ' + f1(reduced ? 1 : 0.4 + Math.abs(Math.sin(f.t * 22)) * 0.7) + ')');
+  });
+  if (reduced) { return; }
+  amb.herd.forEach(function (a) {
+    if (a.tx == null) {
+      a.wait -= dt;
+      if (a.wait <= 0) { a.tx = a.hx + (Math.random() - 0.5) * 90; a.ty = a.hy + (Math.random() - 0.5) * 30; }
+      else { return; }
+    }
+    var dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy), sp = 16 * dt;
+    if (d <= sp) { a.x = a.tx; a.y = a.ty; a.tx = null; a.wait = 2 + Math.random() * 6; }
+    else { a.x += dx / d * sp; a.y += dy / d * sp; if (Math.abs(dx) > 1) { a.f = dx > 0 ? 1 : -1; } }
+    a.ph += dt * 9;
+    a.n.setAttribute('transform', 'translate(' + f1(a.x) + ' ' + f1(a.y - Math.abs(Math.sin(a.ph)) * 1.8) + ') scale(' + a.f + ' 1)');
+  });
+}
 function walkEdge(a, e, cb) {
   var pts = [[a.x, a.y]].concat(e.pts.slice(1).map(function (p) { return [p[0], p[1] + 8]; }));
   var cum = [0];
@@ -3119,7 +3497,9 @@ function showSheet(p) {
   }
   sec('house', 'Home', p.home ? [p.home.n] : []);
   sec('briefcase', 'Job', p.job ? [JOBS[p.job].n + ' (£' + payOf(p) + ' each pay day)'] : []);
-  sec('kids', 'Family', (p.partner ? ['Someone special'] : []).concat(p.kids.map(function (k, j) { return 'Child ' + (j + 1); })).concat(p.pets.map(function (k) { return PETS[k].n; })));
+  sec('kids', 'Family', (p.partner ? ['Someone special'] : []).concat(p.kids.map(function (k, j) { return 'Child ' + (j + 1); })).concat(p.pets.map(function (k) { return PETS[k.k].n; })));
+  var costNow = upkeepOf(p);
+  if (costNow.items.length) { sec('coin', 'Costs each turn', costNow.items.map(function (x) { return x.t; })); }
   sec('heart', 'Friends', p.friends);
   sec('hand', 'Good deeds', p.deeds);
   sec('cap', 'Qualifications', p.quals);
@@ -3150,7 +3530,8 @@ function openCard(o) {
   var c = h('div', 'card', veil), btns = [];
   setPC(c, o.p);
   if (o.p) { var w = h('div', 'who', c); w.innerHTML = headSVG(o.p.look, stageOf(o.p.age)); }
-  if (o.icon) { var b = h('div', 'big', c); b.innerHTML = iconSVG(o.icon); }
+  if (o.scene && SCN[o.scene]) { var sc = h('div', 'scene', c); sc.innerHTML = sceneSVG(o.scene, o.p, o.sceneArg); }
+  else if (o.icon) { var b = h('div', 'big', c); b.innerHTML = iconSVG(o.icon); }
   if (o.title) { h('h2', '', c, o.title); }
   if (o.text) { h('p', '', c, o.text); }
   if (o.note) { h('p', 'note', c, o.note); }
@@ -3277,6 +3658,49 @@ function startTurn() {
   save();
   Gm.tw = p.retired ? 0.4 : 1;
   if (p.retired) { phase = 'gift'; Spin.disarm(); retiredTurn(p); return; }
+  phase = 'card';
+  turnStart(p, function () { if (live() && cur() === p) { beginSpin(p); } });
+}
+// What it costs to keep a family going, each turn. Children are cheap as
+// babies and dearer as teenagers, until they are old enough to earn. Pets
+// cost what their kind costs. Halves add up, so 50p becomes £1 every
+// other turn.
+function upkeepOf(p) {
+  var items = [], total = 0;
+  if (p.retired) { return { total: 0, items: items }; }
+  p.kids.forEach(function (kd, j) {
+    var ka = p.age - kd.born;
+    if (ka < 0 || ka >= 18) { return; }
+    var c = ka < 4 ? 0.5 : ka < 11 ? 1 : 1.5;
+    total += c; items.push({ t: 'Child ' + (j + 1) + ': ' + (c < 1 ? '50p' : '£' + c) + ' a turn' });
+  });
+  p.pets.forEach(function (pt) { var P = PETS[pt.k]; total += P.up; items.push({ t: P.n + ': ' + petCost(P) }); });
+  return { total: total, items: items };
+}
+// The start of someone's own turn: the bills, and any goodbyes.
+function turnStart(p, go) {
+  if (p.cT !== Gm.turn) {
+    p.cT = Gm.turn;
+    p.pets.forEach(function (pt) { pt.left--; });
+    p.upk = (p.upk || 0) + upkeepOf(p).total;
+    var w = Math.floor(p.upk + 1e-9);
+    if (w > 0) {
+      p.upk -= w;
+      var paid = Math.min(w, p.money);
+      if (paid > 0) { p.money -= paid; floatText(p, '−£' + paid, '#c0392b'); }
+    }
+    renderHUD();
+  }
+  var dead = p.pets.filter(function (pt) { return pt.left <= 0; })[0];
+  if (!dead) { go(); return; }
+  var P = PETS[dead.k];
+  p.pets.splice(p.pets.indexOf(dead), 1);
+  var r = apply(p, { mem: 1 }, P.bye, P.i);
+  refreshArt(actorOf(p));
+  renderHUD();
+  openCard({ p: p, icon: P.i, scene: 'farewell', title: 'Goodbye, ' + P.n.toLowerCase(), text: P.bye, chips: r.chips, sound: 'wry', ok: function () { turnStart(p, go); } });
+}
+function beginSpin(p) {
   phase = 'spin';
   renderHUD();
   Spin.arm(p, function (n) {
@@ -3374,17 +3798,22 @@ function landPay(p) {
   renderHUD();
   openCard({ p: p, icon: 'coin', title: payName(p), text: p.job ? 'And a little bonus for landing on it.' : 'Plus a bit extra for landing on it.', chips: [{ i: 'coin', t: '+£' + amt }], ok: endTurn, sound: 'coin' });
 }
+function eventScene(ev) {
+  if (ev.ln && SCENEOF[ev.ln]) { return SCENEOF[ev.ln]; }
+  if (/welly/i.test(ev.t)) { return 'welly'; }
+  return null;
+}
 function landEvent(p, n) {
   var ev = chooseEv(eligible(EVENTS, p, n), p);
   markSeen(p, ev);
   var r = apply(p, ev.fx, ev.t, ev.i);
-  openCard({ p: p, icon: ev.i, text: ev.t, chips: r.chips, note: r.note, ok: endTurn, sound: (ev.w || ev.fx.m < 0) ? 'wry' : (r.chips.length ? 'good' : 'card') });
+  openCard({ p: p, icon: ev.i, scene: eventScene(ev), text: ev.t, chips: r.chips, note: r.note, ok: endTurn, sound: (ev.w || ev.fx.m < 0) ? 'wry' : (r.chips.length ? 'good' : 'card') });
 }
 function landExpense(p, n) {
   var ex = chooseEv(eligible(EXPENSES, p, n), p);
   markSeen(p, ex);
   var r = apply(p, ex.fx, ex.t, ex.i);
-  openCard({ p: p, icon: ex.i, text: ex.t, chips: r.chips, note: r.note, ok: endTurn, sound: 'wry' });
+  openCard({ p: p, icon: ex.i, scene: ex.need && PETS[ex.need] ? 'vet' : eventScene(ex), text: ex.t, chips: r.chips, note: r.note, ok: endTurn, sound: 'wry' });
 }
 function landFriend(p) {
   var nm = freshName(p), t = 'You met ' + nm + ' ' + pick(MEET[stageKey(p.age)]) + '.';
@@ -3406,10 +3835,8 @@ function landShop(p) {
   }
   var th = shuffle(Object.keys(THINGS).filter(function (k) { var T = THINGS[k]; return p.things.indexOf(k) < 0 && (T.st === 'any' || (T.st === 'kid') === kid); }));
   if (th.length) { var T = THINGS[th[0]], tk = th[0]; offers.push({ icon: T.i, label: T.n, price: T.p, buy: function () { return { t: T.t, i: T.i, fx: { th: tk } }; } }); }
-  var pets = Object.keys(PETS).filter(function (k) { return p.pets.indexOf(k) < 0 && (!PETS[k].big || !kid); });
-  if (pets.length && Math.random() < 0.5) { var pk = pick(pets), P = PETS[pk]; offers.push({ icon: P.i, label: P.n, price: P.p, buy: function () { return { t: P.t, i: P.i, fx: { pet: pk } }; } }); }
   var hol = pick(kid ? DAYS : HOLS);
-  offers.push({ icon: hol.i, label: hol.n, price: hol.p, buy: function () { return { t: hol.t, i: hol.i, fx: hol.flag ? { mem: 1, flag: hol.flag } : { mem: 1 } }; } });
+  offers.push({ icon: hol.i, label: hol.n, price: hol.p, buy: function () { return { t: hol.t, i: hol.i, scn: HOLSCENE[hol.i], fx: hol.flag ? { mem: 1, flag: hol.flag } : { mem: 1 } }; } });
   if (offers.length < 4) { offers.push(causeOpt(p, pick(CAUSES))); }
   var opts = offers.slice(0, 4).map(function (o) {
     return {
@@ -3417,12 +3844,59 @@ function landShop(p) {
       fn: function () {
         var res = o.buy(), r = apply(p, Object.assign({ m: -o.price }, res.fx), res.t, res.i);
         renderHUD();
-        openCard({ p: p, icon: res.i, text: res.t, chips: r.chips, ok: endTurn, sound: 'good' });
+        openCard({ p: p, icon: res.i, scene: res.scn, text: res.t, chips: r.chips, ok: endTurn, sound: 'good' });
       }
     };
   });
   opts.push({ no: 1, icon: 'nope', label: 'Not today', fn: endTurn });
   openCard({ p: p, icon: kid ? 'shop' : 'bag', title: kid ? 'The shops' : 'Something to spend on?', text: '£' + p.money + ' to spend.', opts: opts });
+}
+// The pet shop. Anyone can visit before they spin, on any turn, and it
+// does not use the turn up. What is in the window changes every turn, and
+// the more unusual the animal, the less often it turns up. Sometimes the
+// shop is empty. Three pets at a time is plenty.
+var MAXPETS = 3;
+function shopStock() {
+  if (!Gm.stock || Gm.stock.t !== Gm.turn) {
+    var r = Math.random(), n = r < 0.15 ? 0 : r < 0.45 ? 1 : r < 0.8 ? 2 : 3, items = [], ks = Object.keys(PETS);
+    for (var i = 0; i < n; i++) {
+      var pool = ks.filter(function (k) { return items.indexOf(k) < 0; });
+      var tot = pool.reduce(function (a, k) { return a + PETS[k].rar; }, 0), x = Math.random() * tot, got = pool[0];
+      for (var j = 0; j < pool.length; j++) { x -= PETS[pool[j]].rar; if (x <= 0) { got = pool[j]; break; } }
+      items.push(got);
+    }
+    Gm.stock = { t: Gm.turn, items: items };
+  }
+  return Gm.stock.items;
+}
+function petShop(p) {
+  if (phase !== 'spin' || veil.classList.contains('open')) { return; }
+  var stock = shopStock(), full = p.pets.length >= MAXPETS;
+  var opts = stock.map(function (k) {
+    var P = PETS[k];
+    return {
+      icon: P.i, label: P.n, sub: petCost(P), price: P.p, off: P.p > p.money || full,
+      fn: function () {
+        Gm.stock.items.splice(Gm.stock.items.indexOf(k), 1);
+        var r = apply(p, { m: -P.p, pet: k }, P.t, P.i);
+        refreshArt(actorOf(p));
+        renderHUD(); save();
+        openCard({ p: p, icon: P.i, scene: 'petshop', sceneArg: { stock: Gm.stock.items }, text: P.t, chips: r.chips, ok: closeCard, sound: 'good' });
+      }
+    };
+  });
+  opts.push({ no: 1, icon: 'nope', label: 'Back', fn: closeCard });
+  openCard({
+    p: p, icon: stock.length ? 'paw' : 'nope', scene: 'petshop', sceneArg: { stock: stock }, title: stock.length ? 'The pet shop' : 'The pet shop is empty today',
+    text: '£' + p.money + ' to spend' + (full ? '. Your home is full of pets!' : ''), opts: opts
+  });
+}
+$('petbtn').innerHTML = iconSVG('paw');
+$('petbtn').addEventListener('click', function () { initAudio(); if (Gm && phase === 'spin') { SFX.pop(); petShop(cur()); } });
+var petShown = null;
+function syncPet() {
+  var on = !!Gm && phase === 'spin' && !cur().retired && cur().age >= 3 && !veil.classList.contains('open');
+  if (on !== petShown) { petShown = on; $('petbtn').classList.toggle('hide', !on); }
 }
 function landDeed(p) {
   var stg = stageKey(p.age), ds = shuffle(DEEDS.filter(function (d) { return stageMatch(d.s, stg); })).slice(0, 2);
@@ -3466,7 +3940,7 @@ function landRival(p) {
   var others = Gm.players.filter(function (q) { return q !== p; });
   if (!others.length) { duel(p, null, pick(NPCS), rv); return; }
   if (others.length === 1) { duel(p, others[0], null, rv); return; }
-  openCard({ p: p, icon: rv.i, text: rv.t, opts: others.map(function (q) { return { face: q, label: q.name, fn: function () { duel(p, q, null, rv); } }; }), sound: 'fanfare' });
+  openCard({ p: p, icon: rv.i, scene: rv.i === 'welly' ? 'welly' : null, text: rv.t, opts: others.map(function (q) { return { face: q, label: q.name, fn: function () { duel(p, q, null, rv); } }; }), sound: 'fanfare' });
 }
 function duel(p, q, npc, rv) {
   var body = h('div', 'duelbox');
@@ -3479,7 +3953,7 @@ function duel(p, q, npc, rv) {
   var A = side(p, p.name);
   h('div', 'vs', body, 'v');
   var bName = q ? q.name : capFirst(npc), B = side(q, bName);
-  openCard({ p: p, icon: rv.i, text: rv.t, body: body, duel: true, sound: 'fanfare' });
+  openCard({ p: p, icon: rv.i, scene: rv.i === 'welly' ? 'welly' : null, text: rv.t, body: body, duel: true, sound: 'fanfare' });
   Spin.raise(true);
   A.f.classList.add('go');
   Spin.arm(p, function (na) {
@@ -3624,8 +4098,16 @@ function offerJobs(p, route, not, done) {
     var rs = JOBS[k].r.split(' ');
     return rs.indexOf(route) >= 0 || (route === 'gap' && rs.indexOf('work') >= 0);
   });
+  // What you studied decides the offers: mostly jobs in that field, with
+  // one that needs nothing in particular mixed in.
+  var F = p.field && FIELDS[route] && FIELDS[route][p.field], offers;
+  if (F) {
+    var inF = shuffle(F.jobs.filter(function (k) { return k !== not && JOBS[k]; })).slice(0, 2);
+    var open = shuffle(Object.keys(JOBS).filter(function (k) { return k !== not && inF.indexOf(k) < 0 && JOBS[k].r.split(' ').indexOf('work') >= 0; }));
+    offers = shuffle(inF.concat(open.slice(0, 3 - inF.length)));
+  } else { offers = shuffle(ks).slice(0, 3); }
   rankCard({
-    p: p, icon: 'briefcase', title: 'Which job?', need: 3, opts: shuffle(ks).slice(0, 3).map(function (k) {
+    p: p, icon: 'briefcase', title: 'Which job?', need: 3, opts: offers.map(function (k) {
       var J = JOBS[k];
       return {
         icon: J.i, label: J.n, sub: '£' + J.pay + ' each pay day', fn: function () {
@@ -3687,20 +4169,70 @@ function softStop(p, n) {
   if (pickOf(p, n.fk)) { endTurn(); return; }
   openCard({
     p: p, icon: 'signpost', opts: SOFT[n.fk].lanes.map(function (L) {
-      return { icon: L[2], label: L[1], fn: function () { choosePick(p, n.fk, L[0]); openCard({ p: p, icon: L[2], text: L[3], ok: endTurn, sound: 'good' }); } };
+      return { icon: L[2], label: L[1], fn: function () { choosePick(p, n.fk, L[0]); openCard({ p: p, icon: L[2], scene: SCENEOF[L[0]], text: L[3], ok: endTurn, sound: 'good' }); } };
     })
   });
 }
+// After the exams: what you study decides which jobs turn up later.
+function chooseField(p, route, R) {
+  var F = FIELDS[route];
+  if (!F) { openCard({ p: p, icon: R.i, scene: route === 'gap' ? 'plane' : null, text: R.t, ok: endTurn, sound: 'good' }); return; }
+  openCard({
+    p: p, icon: R.i, title: route === 'uni' ? 'What will you study?' : 'Which trade?', text: R.t,
+    opts: Object.keys(F).map(function (k) {
+      return {
+        icon: F[k].i, label: F[k].n, fn: function () {
+          p.field = k; p.flags[route + '-' + k] = 1;
+          tell(p, F[k].i, F[k].t);
+          openCard({ p: p, icon: F[k].i, text: F[k].t, ok: endTurn, sound: 'good' });
+        }
+      };
+    })
+  });
+}
+var SCHOOLEND = {
+  high: [
+    { i: 'medal', t: 'You opened your exam results and whooped so loudly the dog next door barked back.' },
+    { i: 'rosette', t: 'Top marks! The whole class cheered, and your teacher did a little dance.' },
+    { i: 'star', t: 'Your exam results were better than you ever hoped. Your mum framed the envelope.' },
+    { i: 'cake', t: 'A string of top grades! Your family threw you a party with a cake shaped like a book.' }
+  ],
+  mid: [
+    { i: 'school', t: 'You finished school with your exams done and a shirt covered in signatures.' },
+    { i: 'tick', t: 'Your exam results were just fine, and nobody could stop smiling.' },
+    { i: 'book', t: 'Last day of school: you tidied your desk, hugged your teacher and ran out of the gates.' },
+    { i: 'gift', t: 'The exams were over. You got a card, a hug and a very large pizza.' }
+  ],
+  low: [
+    { i: 'umbrella', t: 'You scraped through your exams by the skin of your teeth, and cheered anyway.' },
+    { i: 'clock', t: 'You nearly overslept the last exam, ran all the way, and passed. Just.' },
+    { i: 'cup', t: 'Your results were not your best, but a cup of tea and a pat on the back helped.' },
+    { i: 'sun', t: 'Some of the exams went badly, but you were free for the summer, and that felt wonderful.' }
+  ]
+};
+var SCHOOLEXTRA = [
+  ['Your teacher gave you a hug, and you pretended not to cry.'], ['Your best friend swapped phone numbers with you on the back of a hand.'],
+  ['The school bus driver gave you a high five.'], ['You signed everyone’s shirts, and they signed yours.'],
+  ['The dinner lady slipped you an extra pudding.'], ['The headteacher shook your hand and said “Well done”.'],
+  ['Your gran sent a card with a £5 note in it.'], ['You walked home the long way, just because you could.']
+];
 var STOPS = {
   club: softStop, teen: softStop, later: softStop,
   school: function (p) {
-    var t = 'You finished school with your GCSEs and a shirt covered in signatures.', r = apply(p, { q: 'GCSEs' }, t, 'school');
+    // How the exams went decides the mood; then a scene from that mood,
+    // and a little extra memory on the end, so it is never the same twice.
+    var x = Math.random(), mood = x < 0.2 ? 'low' : x < 0.65 ? 'mid' : 'high';
+    var sc = pick(SCHOOLEND[mood]), extra = pick(SCHOOLEXTRA);
+    var fx = mood === 'high' ? { a: 'Top exam results', q: 'Exams' } : mood === 'low' ? { q: 'Exams (just)' } : { q: 'Exams' };
+    var t = sc.t + ' ' + extra[0], r = apply(p, Object.assign({ mem: 1 }, fx), t, sc.i);
+    p.exam = mood;
+    renderHUD();
     openCard({
-      p: p, icon: 'school', text: t, chips: r.chips, sound: 'good', ok: function () {
+      p: p, icon: sc.i, scene: 'school', title: mood === 'high' ? 'Brilliant results!' : mood === 'low' ? 'Phew!' : 'Exams done!', text: t, chips: r.chips, sound: mood === 'low' ? 'wry' : 'good', ok: function () {
         openCard({
           p: p, icon: 'signpost', title: 'What next?', opts: Object.keys(ROUTES).map(function (k) {
             var R = ROUTES[k];
-            return { icon: R.i, label: R.n, fn: function () { p.route = k; tell(p, R.i, R.t); openCard({ p: p, icon: R.i, text: R.t, ok: endTurn, sound: 'good' }); } };
+            return { icon: R.i, label: R.n, fn: function () { p.route = k; tell(p, R.i, R.t); chooseField(p, k, R); } };
           })
         });
       }
@@ -3742,12 +4274,12 @@ var STOPS = {
     }
     openCard({
       p: p, icon: 'sunrise', title: 'Halfway through life', opts: [
-        { icon: 'house', label: 'Stay as you are', sub: 'A pay rise', fn: function () { p.raise += 1; done('You stayed put and were happy. Your boss gave you a pay rise.', 'house', { f: 1 }, { i: 'coin', t: '+£1 each pay day' }); } },
+        { icon: 'house', label: 'Stay as you are', sub: 'A pay rise', fn: function () { p.raise += 2; done('You stayed put and were happy. Your boss gave you a pay rise.', 'house', { f: 1 }, { i: 'coin', t: '+£2 each pay day' }); } },
         { icon: 'briefcase', label: 'A new job', fn: function () { var t = 'Time for a change. You retrained.'; apply(p, { q: 'Retrained' }, t, 'briefcase'); offerJobs(p, null, p.job, endTurn); } },
-        { icon: 'cap', label: 'Back to college', fn: function () { p.raise += 1; done('You went back to college in the evenings, and passed!', 'cap', { q: pick(['Evening class diploma', 'Open University degree', 'Night school certificate']) }, { i: 'coin', t: '+£1 each pay day' }); } },
+        { icon: 'cap', label: 'Back to college', fn: function () { p.raise += 2; done('You went back to college in the evenings, and passed!', 'cap', { q: pick(['Evening class diploma', 'Open University degree', 'Night school certificate']) }, { i: 'coin', t: '+£2 each pay day' }); } },
         {
           icon: 'shop', label: 'Start a business', fn: function () {
-            if (Math.random() < 0.6) { p.raise += 3; done(pick(['Your cake shop was a hit! Queues round the block.', 'Your bike repair shop took off.', 'Your café became the best in town.']), 'shop', { a: 'Your own business' }, { i: 'coin', t: '+£3 each pay day' }); }
+            if (Math.random() < 0.6) { p.raise += 6; done(pick(['Your cake shop was a hit! Queues round the block.', 'Your bike repair shop took off.', 'Your café became the best in town.']), 'shop', { a: 'Your own business' }, { i: 'coin', t: '+£6 each pay day' }); }
             else { done('Your ice cream van broke down every hot day. You ate a lot of ice cream, then went back to your old job.', 'icecream', { mem: 1 }, null, 'wry'); }
           }
         },
@@ -3756,20 +4288,102 @@ var STOPS = {
     });
   },
   retire: function (p) {
-    var pen = (p.job ? JOBS[p.job].pay : 3) * 3;
+    var pen = (p.job ? JOBS[p.job].pay : 6) * 3;
     p.retired = true;
     var t = 'You retired to the seaside. A bench with a view, and a pension of £' + pen + '.';
     var r = apply(p, { m: pen }, t, 'bench');
     refreshArt(actorOf(p));
     renderHUD();
-    openCard({ p: p, icon: 'bench', title: 'Retired!', text: t, chips: r.chips, sound: 'fanfare', ok: endTurn });
+    openCard({ p: p, icon: 'bench', scene: 'seaview', title: 'Retired!', text: t, chips: r.chips, sound: 'fanfare', ok: endTurn });
   }
 };
 // Retired players send presents to the ones still going.
+// Nice things to do in retirement, for yourself, your family and pets,
+// the town or a charity. Each is [name, price, icon, what happened];
+// every list has something free, so there is always a good turn to do.
+var NICE = {
+  self: { i: 'sofa', n: 'For yourself', mem: 1, list: [
+    ['A fish supper', 1, 'chips', 'You ate a fish supper on the sea wall while the seagulls watched every chip.'],
+    ['New slippers', 1, 'shoe', 'New slippers, so warm and soft you wore them to the shop.'],
+    ['A little cruise', 6, 'boat', 'A cruise round the bay, in a hat that blew off twice.'],
+    ['A big armchair', 3, 'sofa', 'A big armchair that you can’t get out of, and don’t want to.'],
+    ['A cream tea', 1, 'cup', 'A cream tea at the café. Cream first, as it should be.'],
+    ['Dancing lessons', 2, 'music', 'Ballroom dancing lessons. You trod on only four toes.'],
+    ['A weekend in Paris', 8, 'train', 'A weekend in Paris: a croissant and a very long walk.'],
+    ['A paddle in the sea', 0, 'wave', 'You took your shoes off and paddled in the sea. The water was freezing and wonderful.'],
+    ['A new hat', 2, 'mask', 'A very smart new hat. Three people asked where you got it.']] },
+  family: { i: 'kids', n: 'For your family', mem: 1, list: [
+    ['A family picnic', 1, 'cake', 'A family picnic on the beach. The sandwiches had a little sand in them.'],
+    ['A seaside holiday for all', 8, 'sun', 'A holiday by the sea for the whole family. Nobody wanted to go home.'],
+    ['A treehouse', 4, 'tree', 'A treehouse for the grandchildren, with a rope ladder and a secret password.'],
+    ['A big Sunday roast', 2, 'pot', 'A huge Sunday roast. There were seconds, thirds and a very full sofa.'],
+    ['Presents for everyone', 3, 'gift', 'Presents for the whole family, wrapped in a great deal of tape.'],
+    ['A family photo', 2, 'camera', 'A family photo with everyone in it, even the dog, who blinked.'],
+    ['A day at the fair', 3, 'firework', 'A day at the fair: candyfloss, the carousel and one very sticky grandchild.'],
+    ['A bedtime story', 0, 'book', 'You read the whole family a bedtime story, doing all the voices.']] },
+  pets: { i: 'paw', n: 'For your pets', mem: 1, list: [
+    ['A cosy new bed', 1, 'sofa', 'Every animal got a cosy new bed, and all of them slept in the wrong one.'],
+    ['Special treats', 1, 'cake', 'A bag of special treats. Every tail wagged, every whisker twitched.'],
+    ['A big new toy', 1, 'ball', 'A big new toy that lasted ten minutes and was loved for ever.'],
+    ['A check-up at the vet', 2, 'vet', 'A check-up at the vet. Everyone was healthy, and got a sticker.'],
+    ['A knitted coat', 1, 'wool', 'You knitted a tiny coat. It fitted nobody, but it looked lovely.'],
+    ['A walk by the sea', 0, 'wave', 'A long walk by the sea for you and your animals. They loved every wave.']] },
+  civic: { i: 'bench', n: 'For the town', d: 1, list: [
+    ['A new bench', 2, 'bench', 'A new bench on the seafront, with a little plaque. Everybody sits on it.'],
+    ['Flowers for the green', 2, 'plant', 'You planted flowers all round the village green. The bees threw a party.'],
+    ['A bus shelter', 3, 'bus', 'A bus shelter, so nobody gets wet waiting. The bus still comes late.'],
+    ['A tree for the school', 2, 'tree', 'A tree for the school playground. In fifty years it will be enormous.'],
+    ['Paint the church hall', 3, 'paint', 'You and the neighbours painted the church hall. Mostly the walls.'],
+    ['New library books', 3, 'book', 'New books for the library, and a corner with beanbags.'],
+    ['A bandstand', 6, 'music', 'A bandstand for the park. The brass band played all afternoon.'],
+    ['Christmas lights', 3, 'xmas', 'Lights for the town Christmas tree. The whole street gasped.'],
+    ['Pick up litter', 0, 'hand', 'You spent a morning picking up litter on the beach. It looked beautiful after.']] },
+  charity: { i: 'heart', n: 'For charity', d: 1, list: [
+    ['The lifeboat', 4, 'boat', 'You gave £4 to the lifeboat. The crew sent a thank-you and a badge.'],
+    ['The food bank', 2, 'veg', 'You filled a box for the food bank: beans, pasta and a tin of peaches.'],
+    ['Guide dogs', 3, 'dog', 'You gave to guide dogs. A puppy in a yellow coat wagged its tail at you.'],
+    ['The hedgehog hospital', 2, 'hedgehog', 'You gave to the hedgehog hospital. A very small patient sent a very small thank-you.'],
+    ['The children’s hospital', 3, 'medic', 'You gave to the children’s hospital. They put your name on the toy cupboard.'],
+    ['The donkey sanctuary', 2, 'paw', 'You gave to the donkey sanctuary. A donkey brayed his thanks.'],
+    ['A cake sale', 0, 'cake', 'You baked a cake for the charity cake sale. It sold out in five minutes.']] }
+};
 function retiredTurn(p) {
   var act = Gm.players.filter(function (q) { return !q.retired; });
   if (!act.length) { endGame(); return; }
-  openCard({ p: p, icon: 'gift', title: 'Sunny days at Seaview', text: 'Who gets a present?', opts: act.map(function (q) { return { face: q, label: q.name, fn: function () { gift(p, q); } }; }) });
+  var opts = [];
+  if (act.length) {
+    opts.push({ icon: 'gift', label: 'A present for a friend', fn: function () { giftCard(p, act); } });
+  }
+  ['self', 'family', 'pets', 'civic', 'charity'].forEach(function (k) {
+    if (k === 'pets' && !p.pets.length) { return; }
+    opts.push({ icon: NICE[k].i, label: NICE[k].n, fn: function () { niceCard(p, k); } });
+  });
+  openCard({ p: p, icon: 'bench', scene: 'seaview', title: 'Sunny days at Seaview', opts: opts });
+}
+function giftCard(p, act) {
+  openCard({
+    p: p, icon: 'gift', title: 'Who gets a present?', opts: act.map(function (q) { return { face: q, label: q.name, fn: function () { gift(p, q); } }; }).concat([
+      { no: 1, icon: 'nope', label: 'Back', fn: function () { retiredTurn(p); } }])
+  });
+}
+function niceCard(p, key) {
+  var N = NICE[key], pool = shuffle(N.list.slice()), three = pool.slice(0, 3);
+  if (!three.some(function (x) { return x[1] <= p.money; })) { three[2] = N.list.filter(function (x) { return x[1] === 0; })[0] || three[2]; }
+  var opts = three.map(function (x) {
+    return {
+      icon: x[2], label: x[0], price: x[1], off: x[1] > p.money,
+      fn: function () {
+        var fx = { m: -x[1] };
+        if (N.d) { fx.d = x[0]; } else { fx.mem = 1; }
+        var r = apply(p, fx, x[3], x[2]);
+        if (x[1] === 0) { r.chips = r.chips.filter(function (c) { return c.i !== 'coin'; }); }
+        renderHUD();
+        openCard({ p: p, icon: x[2], text: x[3], chips: r.chips, ok: endTurn, sound: 'good' });
+      }
+    };
+  });
+  opts.push({ no: 1, icon: 'nope', label: 'Back', fn: function () { retiredTurn(p); } });
+  openCard({ p: p, icon: N.i, title: N.n, text: '£' + p.money + ' to spend', opts: opts });
 }
 function giftsFor(p, q) {
   var out = GIFTS.slice();
@@ -3848,7 +4462,7 @@ function familySVG(p) {
   if (p.partner) { people.push(person(p.partner, st)); }
   people.push(person(p.look, st));
   p.kids.forEach(function (k) { people.push(person(k.look, stageOf(Math.max(0, p.age - k.born)))); });
-  p.pets.forEach(function (k) { if (k !== 'fish') { pets.push(petArt(k)); } });
+  p.pets.forEach(function (k) { if (!PETS[k.k].swim) { pets.push(petArt(k.k)); } });
   var gap = 62, w = Math.max(people.length * gap, 200), s = '';
   people.forEach(function (art, i) { s += '<g transform="translate(' + f1((i - (people.length - 1) / 2) * gap) + ' 0)">' + art + '</g>'; });
   pets.forEach(function (art, i) { s += '<g transform="translate(' + f1((i - (pets.length - 1) / 2) * 50) + ' 26)">' + art + '</g>'; });
@@ -3931,7 +4545,7 @@ function showTitle(mode) {
   h('h1', '', t, 'All Walks of Life');
   var sv = load(SAVE);
   // A game saved before the board changed shape can't be carried on.
-  if (sv && sv.v !== 2) { store(SAVE, null); sv = null; }
+  if (sv && sv.v !== 3) { store(SAVE, null); sv = null; }
   if (mode !== 'cast' && sv && sv.players && !sv.over) {
     var box = h('div', 'resume', t), faces = h('div', 'faces', box);
     sv.players.forEach(function (p) {
@@ -4060,7 +4674,7 @@ function openBuilder(idx, sex) {
 function startGame() {
   var seed = (Math.random() * 4294967296) >>> 0, mins = prefs.mins || 30;
   SEEN.g = (SEEN.g || 0) + 1;
-  Gm = { v: 2, seed: seed, mins: mins, f: boardFactor(seed, mins, CAST.length), played: 0, units: 0, gno: SEEN.g, seen: {}, players: CAST.map(newPlayer), cur: 0, turn: 0 };
+  Gm = { v: 3, seed: seed, mins: mins, f: boardFactor(seed, mins, CAST.length), played: 0, units: 0, gno: SEEN.g, seen: {}, players: CAST.map(newPlayer), cur: 0, turn: 0 };
   Gm.players.forEach(function (p) { tell(p, 'baby', pick(BORN)); });
   storeSeen();
   enterGame(true);
@@ -4070,6 +4684,7 @@ function enterGame(fresh) {
   lastAct = performance.now();
   BOARD = buildBoard(Gm.seed, Gm.f);
   drawBoard(BOARD);
+  buildAmbient();
   clear($('floats')); floats = [];
   makeActors();
   $('mapbtn').classList.remove('hide');
@@ -4118,8 +4733,10 @@ function frame(t) {
   lastT = t;
   tickClock(t);
   Spin.update(dt);
+  syncPet();
   if (BOARD && Gm && phase !== 'title') {
     updateWalker(dt);
+    updateAmbient(dt);
     updateActors(dt);
     updateFloats(dt);
     updateCamera(dt);
@@ -4133,7 +4750,9 @@ window.AWL = {
   get g() { return Gm; }, get phase() { return phase; }, get board() { return BOARD; },
   // For checking the pacing from the console.
   buildBoard: buildBoard, boardFactor: boardFactor, pathSegs: pathSegs, turnsAt: turnsAt, tiltWeights: tiltWeights, paceMean: paceMean,
-  events: EVENTS, jobs: JOBS
+  events: EVENTS, jobs: JOBS,
+  // For trying cards and scenes from the console.
+  dbg: { STOPS: STOPS, petShop: petShop, retiredTurn: retiredTurn, niceCard: niceCard, refreshArt: refreshArt, actorOf: actorOf, cur: cur, makePet: makePet, openCard: openCard, closeCard: closeCard, SCN: SCN, sceneSVG: sceneSVG, endTurn: endTurn, turnStart: turnStart, renderHUD: renderHUD, offerJobs: offerJobs, FIELDS: FIELDS }
 };
 showTitle();
 requestAnimationFrame(frame);
