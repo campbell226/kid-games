@@ -743,6 +743,7 @@ function initAudio() {
   var d = noiseBuf.getChannelData(0);
   for (var i = 0; i < n; i++) { d[i] = Math.random() * 2 - 1; }
   if (AC.state === 'suspended') { AC.resume(); }
+  ambStart();
 }
 function tone(f, at, dur, type, vol, f2, lp) {
   if (!AC || !prefs.sound) { return; }
@@ -774,6 +775,59 @@ function noise(at, dur, freq, q, vol) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(bp); bp.connect(g); g.connect(master);
   s.start(t); s.stop(t + dur + 0.05);
+}
+// Ambient sound: a very quiet bed of wind, waves or traffic for the place
+// the current player lives, with an occasional bird, sheep, gull or bell on
+// top. All synthesised, all behind the same sound switch as everything else.
+var AMB = { src: null, lp: null, g: null, lfo: null, lfoG: null, place: '', next: 0 };
+var AMBSET = {
+  country: { lp: 520, g: 0.03, rate: 0.12, depth: 0.012 },
+  hills: { lp: 700, g: 0.04, rate: 0.15, depth: 0.02 },
+  seaside: { lp: 950, g: 0.035, rate: 0.11, depth: 0.03 },
+  city: { lp: 260, g: 0.04, rate: 0.3, depth: 0.008 }
+};
+function ambStart() {
+  if (!AC || AMB.src) { return; }
+  var n = AC.sampleRate * 4, buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0), last = 0;
+  for (var i = 0; i < n; i++) { last = (last + (Math.random() * 2 - 1) * 0.1) / 1.02; d[i] = last * 3; }
+  AMB.src = AC.createBufferSource(); AMB.src.buffer = buf; AMB.src.loop = true;
+  AMB.lp = AC.createBiquadFilter(); AMB.lp.type = 'lowpass'; AMB.lp.frequency.value = 500;
+  AMB.g = AC.createGain(); AMB.g.gain.value = 0;
+  AMB.lfo = AC.createOscillator(); AMB.lfo.frequency.value = 0.12;
+  AMB.lfoG = AC.createGain(); AMB.lfoG.gain.value = 0;
+  AMB.lfo.connect(AMB.lfoG); AMB.lfoG.connect(AMB.g.gain);
+  AMB.src.connect(AMB.lp); AMB.lp.connect(AMB.g); AMB.g.connect(master);
+  AMB.src.start(); AMB.lfo.start();
+}
+var AMBONE = {
+  bird: function () { var f = 2400 + Math.random() * 1400; for (var i = 0; i < 2 + Math.floor(Math.random() * 3); i++) { tone(f, i * 0.11, 0.07, 'sine', 0.03, f * 1.25); } },
+  sheep: function () { tone(330, 0, 0.5, 'sawtooth', 0.025, 250, 900); },
+  cow: function () { tone(150, 0, 0.9, 'sawtooth', 0.035, 105, 450); },
+  dog: function () { [0, 0.22].forEach(function (a) { noise(a, 0.07, 600, 1.4, 0.05); tone(320, a, 0.1, 'square', 0.025, 210, 900); }); },
+  gull: function () { tone(1600, 0, 0.28, 'sine', 0.03, 950); tone(1500, 0.34, 0.24, 'sine', 0.025, 900); },
+  bell: function () { tone(660, 0, 1.4, 'sine', 0.025); tone(990, 0, 0.9, 'sine', 0.012); },
+  horn: function () { tone(420, 0, 0.16, 'square', 0.015, 0, 1100); tone(420, 0.24, 0.16, 'square', 0.015, 0, 1100); },
+  cycle: function () { tone(2300, 0, 0.12, 'sine', 0.025); tone(2300, 0.16, 0.12, 'sine', 0.025); }
+};
+var AMBLIST = {
+  country: ['bird', 'bird', 'bird', 'sheep', 'dog', 'cow'], hills: ['bird', 'sheep', 'sheep', 'dog'],
+  seaside: ['gull', 'gull', 'bird', 'bell'], city: ['horn', 'cycle', 'bird', 'dog', 'bell']
+};
+function ambTick(now) {
+  if (!AC || !AMB.src) { return; }
+  var on = prefs.sound && Gm && live(), t = AC.currentTime;
+  var place = Gm && Gm.players[Gm.cur] ? (Gm.players[Gm.cur].region === 'city' ? 'city' : Gm.players[Gm.cur].region === 'seaside' ? 'seaside' : Gm.players[Gm.cur].region === 'hills' ? 'hills' : 'country') : 'country';
+  var S = AMBSET[place];
+  if (place !== AMB.place) {
+    AMB.place = place;
+    AMB.lp.frequency.setTargetAtTime(S.lp, t, 1.2); AMB.lfo.frequency.setTargetAtTime(S.rate, t, 1.2);
+  }
+  AMB.g.gain.setTargetAtTime(on ? S.g : 0, t, 1.0);
+  AMB.lfoG.gain.setTargetAtTime(on ? S.depth : 0, t, 1.0);
+  if (on && now > AMB.next) {
+    AMB.next = now + 3500 + Math.random() * 7000;
+    AMBONE[pick(AMBLIST[place])]();
+  }
 }
 // A button-basher can fire the same sound forty times a second. Each
 // sound has a minimum gap, so overlapping copies never pile up.
@@ -2646,10 +2700,116 @@ function hairFront(style, r, hy, hc) {
   }
   return cap;
 }
-function person(L, st) {
+// Work clothes. One spec per job: col is the clothes colour, hat is a
+// shape (and its colour), the rest are things worn on the body.
+var COSTUMES = {
+  doctor: 'coat steth', vet: 'coat steth', pharmacist: 'coat', scientist: 'coat', dentist: 'coat',
+  nurse: 'col:#4aa3b5 hat:nurse', midwife: 'col:#e05a9c hat:nurse', physio: 'col:#4aa3b5', carer: 'col:#4aa3b5',
+  teacher: 'tie:#c8383d', architect: 'tie:#8a8fa8', lawyer: 'col:#3b3a4a tie:#c8383d', journalist: 'tie:#5aa9e6',
+  librarian: 'tie:#8a5bd1', translator: 'tie:#8a5bd1', forecaster: 'tie:#5aa9e6', programmer: 'col:#3b3a4a',
+  engineer: 'hat:hard:#f2c230 vest', builder: 'hat:hard:#f2c230 vest', bricklayer: 'hat:hard:#f29a2e vest',
+  electrician: 'hat:hard:#f2c230 col:#3d6fd1', plumber: 'col:#3d6fd1 hat:cap:#3d6fd1', mechanic: 'col:#3d6fd1 hat:cap:#3d6fd1',
+  carpenter: 'hat:cap:#c98a52 apron:#a8683a', thatcher: 'hat:straw', boatbuilder: 'hat:cap:#3d6fd1 apron:#a8683a', blacksmith: 'apron:#3b3346',
+  chef: 'col:#fff hat:chef', baker: 'col:#fff hat:chef apron:#e8e1d0', chippy: 'hat:cap:#fff apron:#fff', cafe: 'apron:#fff',
+  hairdresser: 'apron:#e05a9c', florist: 'apron:#3a9d4d', tailor: 'apron:#8a5bd1', groomer: 'apron:#e05a9c', shop: 'apron:#e2483d',
+  nursery: 'apron:#f29a2e', gardener: 'hat:straw apron:#3a9d4d', farmer: 'hat:straw col:#3a9d4d', beekeeper: 'hat:straw:#fff col:#fff',
+  busdriver: 'col:#2f4a8a hat:cap:#2f4a8a tie:#fff', traindriver: 'hat:cap:#2f4a8a vest', driver: 'hat:cap:#f29a2e vest',
+  postie: 'col:#e2483d hat:cap:#e2483d', lollipop: 'vest hat:cap:#f2c230', bins: 'vest hat:cap:#3a9d4d', windows: 'hat:cap:#5aa9e6 apron:#5aa9e6',
+  milk: 'col:#fff hat:cap:#fff', icecream: 'hat:cap:#fff apron:#f2637e', firefighter: 'col:#2c2a3a hat:helmet:#e2483d vest',
+  police: 'col:#2f4a8a hat:police:#2f4a8a', lifeguard: 'col:#e2483d hat:cap:#e2483d', pilot: 'col:#1f2f5a hat:cap:#1f2f5a tie:#fff epaulet',
+  astronaut: 'col:#e8e8f0 hat:bubble', archaeologist: 'hat:ranger:#c98a52', ranger: 'col:#6a8a3a hat:ranger', zookeeper: 'col:#c8a85a hat:ranger:#c8a85a',
+  guide: 'hat:cap:#f29a2e', photographer: 'hat:beret:#3b3346', musician: 'hat:beret:#8a5bd1', actor: 'hat:top:#3b3346', author: 'hat:beret:#c8383d',
+  filmmaker: 'hat:cap:#3b3346', fisher: 'col:#f2c230 hat:sou', ski: 'col:#e2483d hat:beanie:#e2483d', diver: 'col:#3d6fd1 hat:beanie:#3d6fd1',
+  mountain: 'col:#f29a2e hat:beanie:#f29a2e'
+};
+function costume(job, st) {
+  if (!job || st === 'baby' || st === 'child' || st === 'teen') { return {}; }
+  var spec = COSTUMES[job];
+  if (spec === undefined) { spec = JOBS[job] && JOBS[job].r.indexOf('uni') >= 0 ? 'tie:#3d6fd1' : 'apron:#c98a52'; }
+  var cs = {};
+  spec.split(' ').forEach(function (tk) {
+    var a = tk.split(':');
+    if (a[0] === 'col') { cs.col = a[1]; }
+    else if (a[0] === 'hat') { cs.hat = a[1]; cs.hatc = a[2]; }
+    else if (a[0] === 'tie') { cs.tie = a[1] || '#c8383d'; }
+    else if (a[0] === 'apron') { cs.apron = a[1] || '#fff'; }
+    else { cs[a[0]] = 1; }
+  });
+  if (cs.coat && !cs.col) { cs.col = '#fff'; }
+  return cs;
+}
+function costumeBody(cs, L, d) {
+  var s = '', w = d.w, bt = d.bt, bb = d.bb, h2 = bb - bt;
+  if (cs.coat) {
+    s += '<path d="M-3.5 ' + bt + 'L0 ' + (bt + 12) + 'L3.5 ' + bt + 'Z" fill="' + L.col + '"/><path d="M0 ' + (bt + 12) + 'V' + (bb + 3) + '" stroke="#d8d2c4" stroke-width="1.4"/>' +
+      '<rect x="' + f1(w * 0.35) + '" y="' + f1(bt + h2 * 0.5) + '" width="' + f1(w * 0.45) + '" height="' + f1(h2 * 0.25) + '" fill="none" stroke="#d8d2c4" stroke-width="1.2"/>';
+  }
+  if (cs.vest) {
+    s += '<rect x="' + (-w + 1) + '" y="' + (bt + 1) + '" width="' + (2 * w - 2) + '" height="' + (h2 + 1) + '" rx="' + f1(w * 0.5) + '" fill="#f2a22e"/>' +
+      '<rect x="' + (-w + 1) + '" y="' + (bt + 7) + '" width="' + (2 * w - 2) + '" height="3" fill="#fff" opacity=".85"/><rect x="' + (-w + 1) + '" y="' + (bb - 6) + '" width="' + (2 * w - 2) + '" height="3" fill="#fff" opacity=".85"/>';
+  }
+  if (cs.apron) {
+    s += '<path d="M' + f1(-w * 0.5) + ' ' + (bt + 2) + 'L' + f1(-w * 0.75) + ' ' + f1(bt + h2 * 0.3) + 'M' + f1(w * 0.5) + ' ' + (bt + 2) + 'L' + f1(w * 0.75) + ' ' + f1(bt + h2 * 0.3) + '" stroke="' + cs.apron + '" stroke-width="2.4" fill="none"/>' +
+      '<rect x="' + f1(-w * 0.78) + '" y="' + f1(bt + h2 * 0.3) + '" width="' + f1(w * 1.56) + '" height="' + f1(h2 * 0.7 + 3) + '" rx="3" fill="' + cs.apron + '" stroke="rgba(0,0,0,.2)" stroke-width="1"/>';
+  }
+  if (cs.tie) {
+    s += '<path d="M-2 ' + (bt + 1) + 'L2 ' + (bt + 1) + 'L1.6 ' + (bt + 12) + 'L0 ' + (bt + 15) + 'L-1.6 ' + (bt + 12) + 'Z" fill="' + cs.tie + '" stroke="rgba(0,0,0,.25)" stroke-width=".8"/>';
+  }
+  if (cs.steth) {
+    s += '<path d="M-6 ' + bt + 'Q-6 ' + (bt + 14) + ' 0 ' + (bt + 15) + 'Q6 ' + (bt + 14) + ' 6 ' + bt + '" fill="none" stroke="#3b3346" stroke-width="1.6"/><circle cx="4.5" cy="' + (bt + 17) + '" r="2.4" fill="#c9c4bb" stroke="#3b3346" stroke-width="1.2"/>';
+  }
+  if (cs.epaulet) {
+    s += '<rect x="' + (-w) + '" y="' + bt + '" width="6" height="3" rx="1" fill="#f2c230"/><rect x="' + (w - 6) + '" y="' + bt + '" width="6" height="3" rx="1" fill="#f2c230"/>';
+  }
+  return s;
+}
+function costumeHat(cs, d) {
+  if (!cs.hat) { return ''; }
+  var r = d.r, hy = d.hy, top = hy - r, c = cs.hatc, s = '', dk = function (x) { return mix(x, '#000000', 0.25); };
+  function dome(col, rx, ry, y) { return '<path d="M' + f1(-rx) + ' ' + f1(y) + 'A' + f1(rx) + ' ' + f1(ry) + ' 0 0 1 ' + f1(rx) + ' ' + f1(y) + 'Z" fill="' + col + '" stroke="' + dk(col) + '" stroke-width="1.2"/>'; }
+  switch (cs.hat) {
+    case 'chef':
+      return '<ellipse cx="0" cy="' + f1(top - r * 0.55) + '" rx="' + f1(r * 1.05) + '" ry="' + f1(r * 0.62) + '" fill="#fff" stroke="#d8d2c4" stroke-width="1.2"/><rect x="' + f1(-r * 0.85) + '" y="' + f1(top - r * 0.35) + '" width="' + f1(r * 1.7) + '" height="' + f1(r * 0.7) + '" rx="2" fill="#fff" stroke="#d8d2c4" stroke-width="1.2"/>';
+    case 'hard':
+      c = c || '#f2c230';
+      return dome(c, r * 1.02, r * 1.0, hy - r * 0.38) + '<rect x="' + f1(-r * 1.18) + '" y="' + f1(hy - r * 0.42) + '" width="' + f1(r * 2.36) + '" height="' + f1(r * 0.2) + '" rx="2" fill="' + c + '" stroke="' + dk(c) + '" stroke-width="1.2"/><rect x="' + f1(-r * 0.14) + '" y="' + f1(hy - r * 1.36) + '" width="' + f1(r * 0.28) + '" height="' + f1(r * 0.7) + '" fill="' + dk(c) + '" opacity=".35"/>';
+    case 'cap':
+      c = c || '#3d6fd1';
+      return dome(c, r * 1.0, r * 0.78, hy - r * 0.42) + '<ellipse cx="0" cy="' + f1(hy - r * 0.4) + '" rx="' + f1(r * 0.98) + '" ry="' + f1(r * 0.2) + '" fill="' + dk(c) + '"/><circle cx="0" cy="' + f1(hy - r * 0.95) + '" r="' + f1(r * 0.14) + '" fill="#f2c230"/>';
+    case 'nurse':
+      return '<rect x="' + f1(-r * 0.65) + '" y="' + f1(hy - r * 1.22) + '" width="' + f1(r * 1.3) + '" height="' + f1(r * 0.6) + '" rx="3" fill="#fff" stroke="#d8d2c4" stroke-width="1.2"/><path d="M-1.2 ' + f1(hy - r * 1.02) + 'h2.4v1.6h1.6v2.4h-1.6v1.6h-2.4v-1.6h-1.6v-2.4h1.6z" fill="#e2483d"/>';
+    case 'helmet':
+      c = c || '#e2483d';
+      return dome(c, r * 1.1, r * 1.05, hy - r * 0.3) + '<rect x="' + f1(-r * 1.2) + '" y="' + f1(hy - r * 0.34) + '" width="' + f1(r * 2.4) + '" height="' + f1(r * 0.18) + '" rx="2" fill="' + dk(c) + '"/><path d="M-3 ' + f1(hy - r * 0.9) + 'h6l-3 6z" fill="#f2c230"/>';
+    case 'bubble':
+      return '<circle cx="0" cy="' + hy + '" r="' + f1(r * 1.38) + '" fill="rgba(190,230,250,.3)" stroke="#d8d2c4" stroke-width="3"/><path d="M' + f1(-r * 0.8) + ' ' + f1(hy - r * 0.9) + 'Q' + f1(-r * 0.4) + ' ' + f1(hy - r * 1.2) + ' ' + f1(r * 0.2) + ' ' + f1(hy - r * 1.2) + '" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>';
+    case 'police':
+      return dome('#2f4a8a', r * 1.0, r * 0.95, hy - r * 0.4) + '<rect x="' + f1(-r) + '" y="' + f1(hy - r * 0.62) + '" width="' + f1(r * 2) + '" height="' + f1(r * 0.2) + '" fill="#fff" stroke="#2f4a8a" stroke-width="1"/><ellipse cx="0" cy="' + f1(hy - r * 0.38) + '" rx="' + f1(r * 0.96) + '" ry="' + f1(r * 0.16) + '" fill="#1f2f5a"/><circle cx="0" cy="' + f1(hy - r * 1.0) + '" r="' + f1(r * 0.15) + '" fill="#f2c230"/>';
+    case 'straw':
+    case 'ranger': {
+      var ranger = cs.hat === 'ranger', bc = c || (ranger ? '#8a6a3a' : '#e8c870'), wide = ranger ? 1.6 : 1.8;
+      return '<ellipse cx="0" cy="' + f1(hy - r * 0.55) + '" rx="' + f1(r * wide) + '" ry="' + f1(r * 0.34) + '" fill="' + bc + '" stroke="' + dk(bc) + '" stroke-width="1.2"/>' +
+        dome(mix(bc, '#ffffff', 0.15), r * 0.88, r * 0.8, hy - r * 0.55) + '<rect x="' + f1(-r * 0.88) + '" y="' + f1(hy - r * 0.75) + '" width="' + f1(r * 1.76) + '" height="' + f1(r * 0.18) + '" fill="' + (ranger ? '#3a5a2a' : '#e2483d') + '"/>';
+    }
+    case 'beret':
+      c = c || '#8a5bd1';
+      return '<ellipse cx="' + f1(r * 0.2) + '" cy="' + f1(hy - r * 0.95) + '" rx="' + f1(r * 1.05) + '" ry="' + f1(r * 0.42) + '" fill="' + c + '" stroke="' + dk(c) + '" stroke-width="1.2" transform="rotate(-10 0 ' + f1(hy - r) + ')"/><circle cx="' + f1(r * 0.2) + '" cy="' + f1(hy - r * 1.4) + '" r="1.8" fill="' + dk(c) + '"/>';
+    case 'beanie':
+      c = c || '#e2483d';
+      return dome(c, r * 1.02, r * 0.95, hy - r * 0.35) + '<rect x="' + f1(-r * 1.02) + '" y="' + f1(hy - r * 0.52) + '" width="' + f1(r * 2.04) + '" height="' + f1(r * 0.24) + '" rx="2" fill="' + dk(c) + '"/><circle cx="0" cy="' + f1(hy - r * 1.35) + '" r="' + f1(r * 0.3) + '" fill="#fff" stroke="#d8d2c4" stroke-width="1"/>';
+    case 'sou':
+      return dome('#f2c230', r * 1.02, r * 0.92, hy - r * 0.4) + '<ellipse cx="0" cy="' + f1(hy - r * 0.4) + '" rx="' + f1(r * 1.35) + '" ry="' + f1(r * 0.22) + '" fill="#d9a521" stroke="#a8781a" stroke-width="1.2"/>';
+    case 'top':
+      c = c || '#3b3346';
+      return '<rect x="' + f1(-r * 0.7) + '" y="' + f1(hy - r * 2.0) + '" width="' + f1(r * 1.4) + '" height="' + f1(r * 1.2) + '" rx="2" fill="' + c + '"/><ellipse cx="0" cy="' + f1(hy - r * 0.82) + '" rx="' + f1(r * 1.2) + '" ry="' + f1(r * 0.22) + '" fill="' + c + '" stroke="' + dk(c) + '" stroke-width="1"/><rect x="' + f1(-r * 0.7) + '" y="' + f1(hy - r * 1.1) + '" width="' + f1(r * 1.4) + '" height="' + f1(r * 0.2) + '" fill="#e2483d"/>';
+  }
+  return s;
+}
+function jobOf(p) { return p && !p.retired ? p.job : null; }
+function person(L, st, job) {
   var d = DIM[st] || DIM.adult, r = d.r, hy = d.hy, s = '';
   var hc = st === 'old' ? '#ececec' : st === 'older' ? mix(L.hair, '#c4c4c4', 0.55) : L.hair;
-  var col = L.col, trous = st === 'baby' ? mix(col, '#ffffff', 0.35) : st === 'child' ? '#4a5a8a' : '#3d4560';
+  var cs = costume(job, st), col = cs.col || L.col, trous = st === 'baby' ? mix(col, '#ffffff', 0.35) : st === 'child' ? '#4a5a8a' : '#3d4560';
   s += '<ellipse cx="0" cy="1" rx="' + f1(d.w * 1.35) + '" ry="' + f1(d.w * 0.36) + '" fill="rgba(0,0,0,.2)"/>';
   if (L.style === 'long') {
     s += '<path d="M' + f1(-r * 1.1) + ' ' + hy + 'Q' + f1(-r * 1.3) + ' ' + f1(hy + r * 2.1) + ' ' + f1(-r * 0.55) + ' ' + f1(hy + r * 2.25) + 'L' + f1(r * 0.55) + ' ' + f1(hy + r * 2.25) +
@@ -2682,6 +2842,7 @@ function person(L, st) {
     s += '<path d="M-4 ' + d.bt + 'L0 ' + (d.bt + 11) + 'L4 ' + d.bt + 'Z" fill="#fff"/><circle cx="0" cy="' + (d.bt + 16) + '" r="1.4" fill="#fff"/><circle cx="0" cy="' + (d.bt + 22) + '" r="1.4" fill="#fff"/>';
   }
   if (st === 'baby') { s += '<circle cx="0" cy="' + (d.bt + 6) + '" r="2" fill="#fff"/>'; }
+  s += costumeBody(cs, L, d);
   s += '<rect x="-3.5" y="' + f1(hy + r - 3) + '" width="7" height="' + f1(d.bt - (hy + r - 3) + 2) + '" fill="' + L.skin + '"/>';
   s += '<circle cx="' + f1(-r * 0.97) + '" cy="' + (hy + 1) + '" r="3.2" fill="' + L.skin + '"/><circle cx="' + f1(r * 0.97) + '" cy="' + (hy + 1) + '" r="3.2" fill="' + L.skin + '"/>';
   s += '<circle cx="0" cy="' + hy + '" r="' + r + '" fill="' + L.skin + '"/>';
@@ -2693,6 +2854,7 @@ function person(L, st) {
     s += '<path d="M-6.9 ' + f1(hy) + 'l-2 -1.3M6.9 ' + f1(hy) + 'l2 -1.3" stroke="#2c2a3a" stroke-width="1.2" stroke-linecap="round"/>';
   }
   if (st !== 'baby' || L.style !== 'long') { s += hairFront(st === 'baby' ? 'buzz' : L.style, r, hy, hc); }
+  s += costumeHat(cs, d);
   if (st === 'older' || st === 'old') {
     s += '<g fill="none" stroke="#3b3346" stroke-width="1.3"><circle cx="-5" cy="' + (hy + 1) + '" r="3.8"/><circle cx="5" cy="' + (hy + 1) + '" r="3.8"/><path d="M-1.2 ' + (hy + 0.6) + 'h2.4"/></g>';
   }
@@ -2702,12 +2864,12 @@ function person(L, st) {
   return s;
 }
 // A head-and-shoulders picture, for the chips and the cards.
-function headSVG(L, st) {
+function headSVG(L, st, job) {
   var d = DIM[st] || DIM.adult, sz = d.r * 3.3;
-  return '<svg viewBox="' + f1(-sz / 2) + ' ' + f1(d.hy - sz * 0.46) + ' ' + f1(sz) + ' ' + f1(sz) + '" aria-hidden="true">' + person(L, st) + '</svg>';
+  return '<svg viewBox="' + f1(-sz / 2) + ' ' + f1(d.hy - sz * 0.46) + ' ' + f1(sz) + ' ' + f1(sz) + '" aria-hidden="true">' + person(L, st, job) + '</svg>';
 }
-function figSVG(L, st, cls) {
-  return '<svg class="' + (cls || 'fig') + '" viewBox="-34 -104 68 108" aria-hidden="true">' + person(L, st) + '</svg>';
+function figSVG(L, st, cls, job) {
+  return '<svg class="' + (cls || 'fig') + '" viewBox="-34 -104 68 108" aria-hidden="true">' + person(L, st, job) + '</svg>';
 }
 // Pets walk too. Drawn facing right; flipped to face the way they go.
 function petArt(kind) {
@@ -2918,7 +3080,7 @@ var HOLSCENE = { bucket: 'beach', tent: 'camp', train: 'rail', hill: 'mountain',
 function sceneSVG(kind, p, arg) {
   var f = SCN[kind];
   if (!f) { return ''; }
-  var d = f(arg || {}), fig = p ? '<g transform="translate(' + d.x + ' 124) scale(.92)">' + person(p.look, stageOf(p.age)) + '</g>' : '';
+  var d = f(arg || {}), fig = p ? '<g transform="translate(' + d.x + ' 124) scale(.92)">' + person(p.look, stageOf(p.age), jobOf(p)) + '</g>' : '';
   return '<svg class="scn" viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs></defs>' + d.bg + fig + (d.fg || '') + '</svg>';
 }
 
@@ -3057,12 +3219,12 @@ function trailAt(a, d) {
   return { x: last.x - (d - acc) * 0.6, y: last.y + 6 };
 }
 function refreshArt(a, quiet) {
-  var p = a.p, st = stageOf(p.age), key = st + '|' + p.look.skin + p.look.hair + p.look.style + p.look.col;
+  var p = a.p, st = stageOf(p.age), key = st + '|' + p.look.skin + p.look.hair + p.look.style + p.look.col + (jobOf(p) || '');
   if (key !== a.key) {
     if (a.key && !quiet) { SFX.grow(); floatText(p, '★', '#f2b51e'); }
     a.key = key;
     clear(a.g);
-    a.art = G(a.g, person(p.look, st));
+    a.art = G(a.g, person(p.look, st, jobOf(p)));
     collect(a, a.art);
   }
   var want = [], grown = [];
@@ -3350,10 +3512,27 @@ function choosePick(p, fk, key) {
   tell(p, L[2], L[3]);
   return L;
 }
+// Loans come out of wages: the student loan and then the mortgage, a
+// little every pay day, never more than you have.
+function repay(p) {
+  var out = { chips: [], total: 0 };
+  if (!p.job) { return out; }
+  var due = [];
+  if (p.loan > 0) { due.push(['loan', 'cap', Math.min(p.loan, 2)]); }
+  if (p.mort > 0 && p.home) { due.push(['mort', 'house', Math.min(p.mort, Math.max(1, Math.round(p.home.p / 12)))]); }
+  due.forEach(function (x) {
+    var n = Math.min(x[2], p.money);
+    if (n <= 0) { return; }
+    p[x[0]] -= n; p.money -= n; out.total += n;
+    out.chips.push({ i: x[1], t: '−£' + n, neg: 1 });
+  });
+  return out;
+}
 function payDay(p) {
   var amt = payOf(p);
   p.money += amt;
-  floatText(p, '+£' + amt);
+  var rp = repay(p);
+  floatText(p, '+£' + amt + (rp.total ? ' −£' + rp.total : ''));
   SFX.coin();
   renderHUD();
   return amt;
@@ -3481,7 +3660,7 @@ function renderHUD() {
     b.style.setProperty('--pc', p.look.col); b.style.setProperty('--pcl', light(p.look.col));
     if (i === Gm.cur) { b.classList.add('cur'); }
     if (p.retired) { b.classList.add('ret'); }
-    b.innerHTML = '<div class="hd">' + headSVG(p.look, stageOf(p.age)) + '</div><div class="tx"><div class="nm">' + esc(p.name) + '<small>' + Math.floor(p.age) + '</small></div><div class="ct">' +
+    b.innerHTML = '<div class="hd">' + headSVG(p.look, stageOf(p.age), jobOf(p)) + '</div><div class="tx"><div class="nm">' + esc(p.name) + '<small>' + Math.floor(p.age) + '</small></div><div class="ct">' +
       cntS('coin', '£' + p.money) + cntS('heart', p.friends.length) + cntS('hand', p.deeds.length) + cntS('cap', p.quals.length) +
       cntS('star', p.mem.length) + cntS('rosette', p.ach.length) + cntS('bag', p.things.length + p.pets.length + (p.home ? 1 : 0)) + '</div></div>';
     b.addEventListener('click', function () { if (phase === 'spin' && !$('veil').classList.contains('open')) { showSheet(p); } });
@@ -3502,6 +3681,7 @@ function showSheet(p) {
   if (costNow.items.length) { sec('coin', 'Costs each turn', costNow.items.map(function (x) { return x.t; })); }
   sec('heart', 'Friends', p.friends);
   sec('hand', 'Good deeds', p.deeds);
+  sec('bill', 'Still to pay', (p.loan > 0 ? ['Student loan: £' + p.loan] : []).concat(p.mort > 0 ? ['Mortgage: £' + p.mort] : []));
   sec('cap', 'Qualifications', p.quals);
   sec('rosette', 'Prizes', p.ach);
   sec('bag', 'Things', p.things.map(function (k) { return THINGS[k].n; }));
@@ -3521,7 +3701,7 @@ function setPC(el, p) {
 function faceDiv(parent, p) {
   var f = h('div', 'fc', parent);
   f.style.setProperty('--pcl', light(p.look.col));
-  f.innerHTML = headSVG(p.look, stageOf(p.age));
+  f.innerHTML = headSVG(p.look, stageOf(p.age), jobOf(p));
   return f;
 }
 function openCard(o) {
@@ -3529,7 +3709,7 @@ function openCard(o) {
   veil.className = 'open' + (o.duel ? ' duel' : '');
   var c = h('div', 'card', veil), btns = [];
   setPC(c, o.p);
-  if (o.p) { var w = h('div', 'who', c); w.innerHTML = headSVG(o.p.look, stageOf(o.p.age)); }
+  if (o.p) { var w = h('div', 'who', c); w.innerHTML = headSVG(o.p.look, stageOf(o.p.age), jobOf(o.p)); }
   if (o.scene && SCN[o.scene]) { var sc = h('div', 'scene', c); sc.innerHTML = sceneSVG(o.scene, o.p, o.sceneArg); }
   else if (o.icon) { var b = h('div', 'big', c); b.innerHTML = iconSVG(o.icon); }
   if (o.title) { h('h2', '', c, o.title); }
@@ -3681,7 +3861,7 @@ function upkeepOf(p) {
 function turnStart(p, go) {
   if (p.cT !== Gm.turn) {
     p.cT = Gm.turn;
-    p.dying = Math.random() < 0.3;
+    p.dying = Math.random() < 0.3 || p.pets.some(function (pt) { return pt.left <= -3; });
     p.pets.forEach(function (pt) { pt.left--; });
     p.upk = (p.upk || 0) + upkeepOf(p).total;
     var w = Math.floor(p.upk + 1e-9);
@@ -3701,7 +3881,7 @@ function turnStart(p, go) {
   p.pets.splice(p.pets.indexOf(dead), 1);
   var r = apply(p, { mem: 1 }, P.bye, P.i);
   refreshArt(actorOf(p));
-  renderHUD();
+  renderHUD(); save();
   openCard({ p: p, icon: P.i, scene: 'farewell', title: 'Goodbye, ' + P.n.toLowerCase(), text: P.bye, chips: r.chips, sound: 'wry', ok: function () { turnStart(p, go); } });
 }
 function beginSpin(p) {
@@ -3788,20 +3968,21 @@ function markSeen(p, e) {
 function landPay(p) {
   var amt = payOf(p) + 1;
   p.money += amt;
-  floatText(p, '+£' + amt);
+  var rp = repay(p);
+  floatText(p, '+£' + amt + (rp.total ? ' −£' + rp.total : ''));
   // A pay day at work often comes with a day at work.
   var jobEv = p.job && Math.random() < 0.6 ? EVENTS.filter(function (e) { return e.jb === p.job && !p.seen[e.id]; }) : [];
   if (jobEv.length) {
     var ev = chooseEv(jobEv, p);
     markSeen(p, ev);
     var r = apply(p, ev.fx, ev.t, ev.i);
-    r.chips.unshift({ i: 'coin', t: '+£' + amt });
+    r.chips.unshift.apply(r.chips, [{ i: 'coin', t: '+£' + amt }].concat(rp.chips));
     renderHUD();
     openCard({ p: p, icon: ev.i, title: payName(p), text: ev.t, chips: r.chips, note: r.note, ok: endTurn, sound: 'coin' });
     return;
   }
   renderHUD();
-  openCard({ p: p, icon: 'coin', title: payName(p), text: p.job ? 'And a little bonus for landing on it.' : 'Plus a bit extra for landing on it.', chips: [{ i: 'coin', t: '+£' + amt }], ok: endTurn, sound: 'coin' });
+  openCard({ p: p, icon: 'coin', title: payName(p), text: p.job ? 'And a little bonus for landing on it.' : 'Plus a bit extra for landing on it.', chips: [{ i: 'coin', t: '+£' + amt }].concat(rp.chips), ok: endTurn, sound: 'coin' });
 }
 function eventScene(ev) {
   if (ev.ln && SCENEOF[ev.ln]) { return SCENEOF[ev.ln]; }
@@ -3836,7 +4017,11 @@ function landShop(p) {
   var kid = p.age < 18, offers = [];
   if (p.region && !kid) {
     var curP = p.home ? p.home.p : 0, up = HOMES[p.region].filter(function (x) { return x.p > curP; })[0];
-    if (up) { offers.push({ icon: 'house', label: up.n, price: up.p, buy: function () { p.home = { n: up.n, p: up.p }; return { t: up.t, i: 'house', fx: {} }; } }); }
+    if (up) {
+      // A fifth up front (less what you already own of your old home); the rest is a mortgage.
+      var eq = Math.max(0, curP - (p.mort || 0)), dep = Math.max(0, Math.ceil(up.p * 0.2) - eq), mt = Math.max(0, up.p - eq - dep);
+      offers.push({ icon: 'house', label: up.n, price: dep, sub: 'Mortgage £' + mt, buy: function () { p.home = { n: up.n, p: up.p }; p.mort = mt; return { t: up.t + ' A mortgage of £' + mt + ', paid back a little every pay day.', i: 'house', fx: {} }; } });
+    }
   }
   var th = shuffle(Object.keys(THINGS).filter(function (k) { var T = THINGS[k]; return p.things.indexOf(k) < 0 && (T.st === 'any' || (T.st === 'kid') === kid); }));
   if (th.length) { var T = THINGS[th[0]], tk = th[0]; offers.push({ icon: T.i, label: T.n, price: T.p, buy: function () { return { t: T.t, i: T.i, fx: { th: tk } }; } }); }
@@ -3845,7 +4030,7 @@ function landShop(p) {
   if (offers.length < 4) { offers.push(causeOpt(p, pick(CAUSES))); }
   var opts = offers.slice(0, 4).map(function (o) {
     return {
-      icon: o.icon, label: o.label, price: o.price, off: o.price > p.money,
+      icon: o.icon, label: o.label, sub: o.sub, price: o.price, off: o.price > p.money,
       fn: function () {
         var res = o.buy(), r = apply(p, Object.assign({ m: -o.price }, res.fx), res.t, res.i);
         renderHUD();
@@ -3862,13 +4047,16 @@ function landShop(p) {
 // shop is empty. Three pets at a time is plenty.
 var MAXPETS = 3;
 function shopStock() {
-  if (!Gm.stock || Gm.stock.t !== Gm.turn) {
+  if (!Gm.stock || Gm.stock.t !== Gm.turn || typeof Gm.stock.items[0] === 'string') {
     var r = Math.random(), n = r < 0.15 ? 0 : r < 0.45 ? 1 : r < 0.8 ? 2 : 3, items = [], ks = Object.keys(PETS);
     for (var i = 0; i < n; i++) {
-      var pool = ks.filter(function (k) { return items.indexOf(k) < 0; });
+      var pool = ks.filter(function (k) { return !items.some(function (x) { return x.k === k; }); });
       var tot = pool.reduce(function (a, k) { return a + PETS[k].rar; }, 0), x = Math.random() * tot, got = pool[0];
       for (var j = 0; j < pool.length; j++) { x -= PETS[pool[j]].rar; if (x <= 0) { got = pool[j]; break; } }
-      items.push(got);
+      // The interesting ones sometimes come at a price well out of reach.
+      var P = PETS[got], pr = P.p;
+      if (P.rar <= 4 && Math.random() < 0.55) { pr = Math.round(P.p * (2 + Math.random() * 2)); }
+      items.push({ k: got, p: pr });
     }
     Gm.stock = { t: Gm.turn, items: items };
   }
@@ -3877,22 +4065,22 @@ function shopStock() {
 function petShop(p) {
   if (phase !== 'spin' || veil.classList.contains('open')) { return; }
   var stock = shopStock(), full = p.pets.length >= MAXPETS;
-  var opts = stock.map(function (k) {
-    var P = PETS[k];
+  var opts = stock.map(function (it) {
+    var k = it.k, P = PETS[k];
     return {
-      icon: P.i, label: P.n, sub: petCost(P), price: P.p, off: P.p > p.money || full,
+      icon: P.i, label: P.n, sub: petCost(P), price: it.p, off: it.p > p.money || full,
       fn: function () {
-        Gm.stock.items.splice(Gm.stock.items.indexOf(k), 1);
-        var r = apply(p, { m: -P.p, pet: k }, P.t, P.i);
+        Gm.stock.items.splice(Gm.stock.items.indexOf(it), 1);
+        var r = apply(p, { m: -it.p, pet: k }, P.t, P.i);
         refreshArt(actorOf(p));
         renderHUD(); save();
-        openCard({ p: p, icon: P.i, scene: 'petshop', sceneArg: { stock: Gm.stock.items }, text: P.t, chips: r.chips, ok: closeCard, sound: 'good' });
+        openCard({ p: p, icon: P.i, scene: 'petshop', sceneArg: { stock: Gm.stock.items.map(function (x) { return x.k; }) }, text: P.t, chips: r.chips, ok: closeCard, sound: 'good' });
       }
     };
   });
   opts.push({ no: 1, icon: 'nope', label: 'Back', fn: closeCard });
   openCard({
-    p: p, icon: stock.length ? 'paw' : 'nope', scene: 'petshop', sceneArg: { stock: stock }, title: stock.length ? 'The pet shop' : 'The pet shop is empty today',
+    p: p, icon: stock.length ? 'paw' : 'nope', scene: 'petshop', sceneArg: { stock: stock.map(function (x) { return x.k; }) }, title: stock.length ? 'The pet shop' : 'The pet shop is empty today',
     text: '£' + p.money + ' to spend' + (full ? '. Your home is full of pets!' : ''), opts: opts
   });
 }
@@ -3947,55 +4135,32 @@ function landRival(p) {
   if (others.length === 1) { duel(p, others[0], null, rv); return; }
   openCard({ p: p, icon: rv.i, scene: rv.i === 'welly' ? 'welly' : null, text: rv.t, opts: others.map(function (q) { return { face: q, label: q.name, fn: function () { duel(p, q, null, rv); } }; }), sound: 'fanfare' });
 }
+// The head-to-head is one wheel, half and half. Whoever's half it lands on wins.
 function duel(p, q, npc, rv) {
-  var body = h('div', 'duelbox');
-  function side(pl, label) {
-    var sd = h('div', 'side', body), f;
-    if (pl) { f = faceDiv(sd, pl); } else { f = h('div', 'fc', sd); f.style.setProperty('--pcl', '#eee4cc'); f.innerHTML = iconSVG('quiz'); }
-    h('div', '', sd, label);
-    return { f: f, n: h('div', 'num', sd, '') };
-  }
-  var A = side(p, p.name);
-  h('div', 'vs', body, 'v');
-  var bName = q ? q.name : capFirst(npc), B = side(q, bName);
-  openCard({ p: p, icon: rv.i, scene: rv.i === 'welly' ? 'welly' : null, text: rv.t, body: body, duel: true, sound: 'fanfare' });
-  Spin.raise(true);
-  A.f.classList.add('go');
-  Spin.arm(p, function (na) {
-    A.n.textContent = na; A.f.classList.remove('go'); SFX.pop();
-    if (q) {
-      B.f.classList.add('go');
-      Spin.arm(q, function (nb) { B.n.textContent = nb; B.f.classList.remove('go'); SFX.pop(); finish(na, nb); });
+  var bName = q ? q.name : capFirst(npc);
+  function result(winner) {
+    var r, t, chips = [], pWon = winner === 0;
+    if (pWon) {
+      t = p.name + ' wins!';
+      r = apply(p, { a: rv.a }, 'A rosette for beating ' + bName + ': ' + rv.a + '.', rv.i);
+      chips = r.chips;
+      if (q) { apply(q, { f: p.name, mem: 1 }, 'Came second to ' + p.name + '. A very good sport.', rv.i); }
     } else {
-      Spin.disarm();
-      setTimeout(function () { var nb = 1 + Math.floor(Math.random() * 10); B.n.textContent = nb; SFX.pop(); finish(na, nb); }, 800);
+      t = bName + ' wins!';
+      if (q) { apply(q, { a: rv.a }, 'A rosette for beating ' + p.name + ': ' + rv.a + '.', rv.i); }
+      r = apply(p, { f: bName, mem: 1 }, 'Came second to ' + bName + '. A very good sport.', rv.i);
+      chips = r.chips;
     }
-  });
-  function finish(na, nb) {
-    Spin.disarm(); Spin.raise(false);
-    setTimeout(function () {
-      if (!live()) { return; }
-      var r, t, chips = [];
-      if (na === nb) {
-        t = 'A draw! ' + (q ? 'You both win.' : 'You both get a rosette.');
-        r = apply(p, { a: rv.a }, 'A rosette, shared with ' + bName + ': ' + rv.a + '.', rv.i);
-        if (q) { apply(q, { a: rv.a }, 'A rosette, shared with ' + p.name + ': ' + rv.a + '.', rv.i); }
-        chips = r.chips;
-      } else if (na > nb) {
-        t = p.name + ' wins!';
-        r = apply(p, { a: rv.a }, 'A rosette for beating ' + bName + ': ' + rv.a + '.', rv.i);
-        chips = r.chips;
-        if (q) { apply(q, { f: p.name, mem: 1 }, 'Came second to ' + p.name + '. A very good sport.', rv.i); }
-      } else {
-        t = bName + ' wins!';
-        if (q) { apply(q, { a: rv.a }, 'A rosette for beating ' + p.name + ': ' + rv.a + '.', rv.i); }
-        r = apply(p, { f: bName, mem: 1 }, 'Came second to ' + bName + '. A very good sport.', rv.i);
-        chips = r.chips;
-      }
-      renderHUD();
-      openCard({ p: p, icon: 'rosette', title: t, text: na === nb ? '' : (na > nb ? rv.a + '!' : 'You came second, and made a friend.'), chips: chips, ok: endTurn, sound: na >= nb ? 'fanfare' : 'friend' });
-    }, 700);
+    renderHUD();
+    openCard({ p: p, icon: 'rosette', title: t, text: pWon ? rv.a + '!' : 'You came second, and made a friend.', chips: chips, ok: endTurn, sound: pWon ? 'fanfare' : 'friend' });
   }
+  wheelCard({
+    p: p, title: rv.t, scene: rv.i === 'welly' ? 'welly' : null, cols: [p.look.col, q ? q.look.col : '#c9b88a'],
+    opts: [
+      { icon: 'rosette', face: p, label: p.name, fn: function () { result(0); } },
+      { icon: 'quiz', face: q, label: bName, fn: function () { result(1); } }
+    ]
+  }, [0, 1], [50, 50]);
 }
 
 // --------------------------------------------------------------------
@@ -4047,14 +4212,20 @@ function rankCard(o) {
   bts = [].slice.call(c.querySelectorAll('.opt'));
   bts.forEach(function (b) { h('span', 'rk', b); });
 }
+// A head, drawn inside another picture (for the wheel).
+function headIn(pl, x, y, sz) {
+  var st = stageOf(pl.age), d = DIM[st] || DIM.adult, w = d.r * 3.3;
+  return '<svg x="' + f1(x) + '" y="' + f1(y) + '" width="' + sz + '" height="' + sz + '" viewBox="' + f1(-w / 2) + ' ' + f1(d.hy - w * 0.46) + ' ' + f1(w) + ' ' + f1(w) + '" overflow="hidden">' + person(pl.look, st, jobOf(pl)) + '</svg>';
+}
 function wheelCard(o, order, pct) {
   var body = h('div', 'rwheel'), a = -90, s = '', starts = [], spun = false, ready = false;
   order.forEach(function (oi, k) {
     var sw = pct[k] * 3.6, r0 = a * Math.PI / 180, r1 = (a + sw) * Math.PI / 180, rm = (a + sw / 2) * Math.PI / 180;
     starts.push(a + 90);
-    s += '<path d="M0 0L' + f1(134 * Math.cos(r0)) + ' ' + f1(134 * Math.sin(r0)) + 'A134 134 0 ' + (sw > 180 ? 1 : 0) + ' 1 ' + f1(134 * Math.cos(r1)) + ' ' + f1(134 * Math.sin(r1)) + 'Z" fill="' + RANKCOL[k] + '" stroke="#fff" stroke-width="4"/>';
+    s += '<path d="M0 0L' + f1(134 * Math.cos(r0)) + ' ' + f1(134 * Math.sin(r0)) + 'A134 134 0 ' + (sw > 180 ? 1 : 0) + ' 1 ' + f1(134 * Math.cos(r1)) + ' ' + f1(134 * Math.sin(r1)) + 'Z" fill="' + (o.cols || RANKCOL)[k] + '" stroke="#fff" stroke-width="4"/>';
     var ix = 84 * Math.cos(rm), iy = 84 * Math.sin(rm) - 8;
-    s += '<circle cx="' + f1(ix) + '" cy="' + f1(iy) + '" r="27" fill="#fffdf6"/><g transform="translate(' + f1(ix - 21) + ' ' + f1(iy - 21) + ') scale(.875)">' + iconInner(o.opts[oi].icon) + '</g>' +
+    var op = o.opts[oi];
+    s += '<circle cx="' + f1(ix) + '" cy="' + f1(iy) + '" r="27" fill="#fffdf6"/>' + (op.face ? headIn(op.face, ix - 25, iy - 25, 50) : '<g transform="translate(' + f1(ix - 21) + ' ' + f1(iy - 21) + ') scale(.875)">' + iconInner(op.icon) + '</g>') +
       '<text x="' + f1(ix) + '" y="' + f1(iy + 44) + '" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" stroke="#3b3346" stroke-width="4" paint-order="stroke" font-family="ui-rounded, Segoe UI, sans-serif">' + pct[k] + '%</text>';
     a += sw;
   });
@@ -4065,12 +4236,12 @@ function wheelCard(o, order, pct) {
   var leg = h('div', 'rleg', body), rows = [];
   order.forEach(function (oi, k) {
     var row = h('div', '', leg);
-    var b = h('b', '', row, String(k + 1)); b.style.background = RANKCOL[k];
-    row.insertAdjacentHTML('beforeend', iconSVG(o.opts[oi].icon));
+    var b = h('b', '', row, String(k + 1)); b.style.background = (o.cols || RANKCOL)[k];
+    row.insertAdjacentHTML('beforeend', o.opts[oi].face ? headSVG(o.opts[oi].face.look, stageOf(o.opts[oi].face.age), jobOf(o.opts[oi].face)) : iconSVG(o.opts[oi].icon));
     h('span', '', row, o.opts[oi].label + ' · ' + pct[k] + '%');
     rows.push(row);
   });
-  openCard({ p: o.p, icon: null, title: o.title, body: body, sound: 'card' });
+  openCard({ p: o.p, icon: null, scene: o.scene, title: o.title, body: body, sound: 'card' });
   var wh = bt.querySelector('.wh');
   setTimeout(function () { ready = true; bt.classList.add('ready'); }, 600);
   bt.addEventListener('click', function () {
@@ -4117,6 +4288,7 @@ function offerJobs(p, route, not, done) {
       return {
         icon: J.i, label: J.n, sub: '£' + J.pay + ' each pay day', fn: function () {
           p.job = k; p.raise = 0;
+          refreshArt(actorOf(p));
           var t = 'You became ' + article(J.n.toLowerCase()) + '.';
           tell(p, J.i, t);
           renderHUD();
@@ -4189,7 +4361,10 @@ function chooseField(p, route, R) {
         icon: F[k].i, label: F[k].n, fn: function () {
           p.field = k; p.flags[route + '-' + k] = 1;
           tell(p, F[k].i, F[k].t);
-          openCard({ p: p, icon: F[k].i, text: F[k].t, ok: endTurn, sound: 'good' });
+          // University is paid for with a loan, paid back from wages later.
+          var chips = [];
+          if (route === 'uni') { p.loan = 24; chips.push({ i: 'cap', t: 'Student loan £24' }); }
+          openCard({ p: p, icon: F[k].i, text: F[k].t, chips: chips, ok: endTurn, sound: 'good' });
         }
       };
     })
@@ -4294,7 +4469,7 @@ var STOPS = {
   },
   retire: function (p) {
     var pen = (p.job ? JOBS[p.job].pay : 6) * 3;
-    p.retired = true;
+    p.retired = true; p.loan = 0; p.mort = 0;
     var t = 'You retired to the seaside. A bench with a view, and a pension of £' + pen + '.';
     var r = apply(p, { m: pen }, t, 'bench');
     refreshArt(actorOf(p));
@@ -4431,7 +4606,7 @@ function gift(p, q) {
 // each gets the one they are relatively best at.
 // --------------------------------------------------------------------
 function wealth(p) {
-  return p.money + (p.home ? p.home.p : 0) + p.things.reduce(function (a, k) { return a + THINGS[k].p; }, 0);
+  return p.money - (p.loan || 0) - (p.mort || 0) + (p.home ? p.home.p : 0) + p.things.reduce(function (a, k) { return a + THINGS[k].p; }, 0);
 }
 var AWARDS = [
   { n: 'Richest', i: 'coin', e: 60, sc: wealth, why: function (p) { return '£' + wealth(p) + ' altogether' + (p.home ? ', counting the house' : ''); } },
@@ -4465,7 +4640,7 @@ function assignAwards(ps) {
 function familySVG(p) {
   var st = stageOf(p.age), people = [], pets = [];
   if (p.partner) { people.push(person(p.partner, st)); }
-  people.push(person(p.look, st));
+  people.push(person(p.look, st, p.job));
   p.kids.forEach(function (k) { people.push(person(k.look, stageOf(Math.max(0, p.age - k.born)))); });
   p.pets.forEach(function (k) { if (!PETS[k.k].swim) { pets.push(petArt(k.k)); } });
   var gap = 62, w = Math.max(people.length * gap, 200), s = '';
@@ -4520,7 +4695,7 @@ function endGame() {
     var row = h('div', 'lineup', pg);
     Gm.players.forEach(function (p, i) {
       var one = h('div', 'one', row);
-      one.innerHTML = figSVG(p.look, stageOf(p.age));
+      one.innerHTML = figSVG(p.look, stageOf(p.age), null, p.job);
       h('div', 'nm', one, p.name);
       var aws = h('div', 'aws', one);
       awards[i].forEach(function (j) {
@@ -4738,6 +4913,7 @@ function frame(t) {
   lastT = t;
   tickClock(t);
   Spin.update(dt);
+  ambTick(t);
   syncPet();
   if (BOARD && Gm && phase !== 'title') {
     updateWalker(dt);
@@ -4757,7 +4933,7 @@ window.AWL = {
   buildBoard: buildBoard, boardFactor: boardFactor, pathSegs: pathSegs, turnsAt: turnsAt, tiltWeights: tiltWeights, paceMean: paceMean,
   events: EVENTS, jobs: JOBS,
   // For trying cards and scenes from the console.
-  dbg: { STOPS: STOPS, petShop: petShop, retiredTurn: retiredTurn, niceCard: niceCard, refreshArt: refreshArt, actorOf: actorOf, cur: cur, makePet: makePet, openCard: openCard, closeCard: closeCard, SCN: SCN, sceneSVG: sceneSVG, endTurn: endTurn, turnStart: turnStart, renderHUD: renderHUD, offerJobs: offerJobs, FIELDS: FIELDS }
+  dbg: { STOPS: STOPS, petShop: petShop, retiredTurn: retiredTurn, niceCard: niceCard, refreshArt: refreshArt, actorOf: actorOf, cur: cur, makePet: makePet, openCard: openCard, closeCard: closeCard, SCN: SCN, sceneSVG: sceneSVG, figSVG: figSVG, duel: duel, repay: repay, shopStock: shopStock, endTurn: endTurn, turnStart: turnStart, renderHUD: renderHUD, offerJobs: offerJobs, FIELDS: FIELDS }
 };
 showTitle();
 requestAnimationFrame(frame);
