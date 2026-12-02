@@ -3681,6 +3681,7 @@ function upkeepOf(p) {
 function turnStart(p, go) {
   if (p.cT !== Gm.turn) {
     p.cT = Gm.turn;
+    p.dying = Math.random() < 0.3;
     p.pets.forEach(function (pt) { pt.left--; });
     p.upk = (p.upk || 0) + upkeepOf(p).total;
     var w = Math.floor(p.upk + 1e-9);
@@ -3691,8 +3692,11 @@ function turnStart(p, go) {
     }
     renderHUD();
   }
-  var dead = p.pets.filter(function (pt) { return pt.left <= 0; })[0];
+  // A pet saying goodbye is rare: at most one in a whole game, and only once
+  // an animal has had its full time. Otherwise they simply live on.
+  var dead = Gm.died || !p.dying ? null : p.pets.filter(function (pt) { return pt.left <= 0; })[0];
   if (!dead) { go(); return; }
+  Gm.died = 1;
   var P = PETS[dead.k];
   p.pets.splice(p.pets.indexOf(dead), 1);
   var r = apply(p, { mem: 1 }, P.bye, P.i);
@@ -3701,6 +3705,7 @@ function turnStart(p, go) {
   openCard({ p: p, icon: P.i, scene: 'farewell', title: 'Goodbye, ' + P.n.toLowerCase(), text: P.bye, chips: r.chips, sound: 'wry', ok: function () { turnStart(p, go); } });
 }
 function beginSpin(p) {
+  closeCard();
   phase = 'spin';
   renderHUD();
   Spin.arm(p, function (n) {
