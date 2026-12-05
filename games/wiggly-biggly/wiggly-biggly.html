@@ -27,9 +27,10 @@
     padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
              max(13vh, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     display: grid; gap: 1.4vh;
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 27fr) minmax(0, 73fr);
-    grid-template-areas: "pal" "stage";
+    grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "pal stage";
+    column-gap: 2vw;
   }
   @media (orientation: landscape) {
     #app { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); grid-template-rows: minmax(0, 1fr);
@@ -38,7 +39,7 @@
 
   /* --- Wiggly Biggly (the same octopus as Make 24) --- */
   #pal { grid-area: pal; width: 100%; height: 100%; min-height: 0; position: relative; cursor: pointer; }
-  @media (orientation: portrait) { #pal { padding-top: 58px; } }
+  #stage { container-type: inline-size; }
   #pal svg { width: 100%; height: 100%; display: block; overflow: visible; }
   #palBody { transform-origin: 100px 120px; transition: transform 0.35s ease; }
   #pal.hmm #palBody { transform: rotate(-9deg); }
@@ -84,8 +85,8 @@
     box-shadow: 0 6px 0 rgba(0,0,0,0.25), inset 0 0 0 4px rgba(255,255,255,0.35);
     text-shadow: 0 3px 0 rgba(0,0,0,0.2);
   }
-  .lvl.big { width: clamp(100px, 25vmin, 170px); height: clamp(100px, 25vmin, 170px); font-size: clamp(40px, 10vmin, 68px); }
-  .lvl.sml { width: clamp(70px, 17vmin, 120px); height: clamp(70px, 17vmin, 120px); font-size: clamp(26px, 6.6vmin, 44px); }
+  .lvl.big { width: min(25vmin, 40cqw, 170px); height: min(25vmin, 40cqw, 170px); font-size: min(10vmin, 16cqw, 68px); }
+  .lvl.sml { width: min(17vmin, 21cqw, 120px); height: min(17vmin, 21cqw, 120px); font-size: min(6.6vmin, 8.5cqw, 44px); }
   .lvl:active { transform: translateY(3px) scale(0.96); }
   .lvl svg.ring { position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px); transform: rotate(-90deg); pointer-events: none; }
   .lvl svg.ring circle { fill: none; stroke-width: 6; }
@@ -105,7 +106,7 @@
   #playView { flex-direction: column; align-items: center; gap: 1.4vh; }
   #eq {
     flex: none; display: flex; align-items: center; justify-content: center; gap: 0.35em;
-    color: #fff8d8; font-weight: 900; font-size: min(11vw, 9vh); line-height: 1; text-shadow: 0 4px 0 rgba(0,0,0,0.22);
+    color: #fff8d8; font-weight: 900; font-size: min(13cqw, 9vh); line-height: 1; text-shadow: 0 4px 0 rgba(0,0,0,0.22);
   }
   #eq .box {
     min-width: 1.25em; padding: 0 0.12em; text-align: center; border-radius: 0.22em;
@@ -124,8 +125,8 @@
 
   #tiles { flex: none; display: flex; gap: 2.6vmin; justify-content: center; align-items: center; padding-bottom: 0.5vh; }
   .tile {
-    width: min(24vw, 20vh, 150px); aspect-ratio: 1; border-radius: 28%; color: #fff; font-weight: 900;
-    font-size: min(10vw, 8vh, 62px); display: flex; align-items: center; justify-content: center;
+    width: 80px; aspect-ratio: 1; border-radius: 28%; color: #fff; font-weight: 900;
+    font-size: 34px; display: flex; align-items: center; justify-content: center;
     box-shadow: 0 7px 0 rgba(0,0,0,0.28); text-shadow: 0 3px 0 rgba(0,0,0,0.2);
     animation: tin 0.35s ease-out backwards;
   }
@@ -540,7 +541,7 @@ var Players = (function () {
 
 <div id="app" class="map">
   <div id="pal">
-    <svg viewBox="0 0 200 175" aria-hidden="true">
+    <svg viewBox="0 0 200 175" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <defs>
         <radialGradient id="wb-fur" cx="0.42" cy="0.32" r="0.75">
           <stop offset="0" stop-color="#ff9ab0"/>
@@ -741,13 +742,15 @@ var Players = (function () {
     pal.style.transition = RM ? 'none' : (anim ? 'transform 0.9s cubic-bezier(.3,1.35,.5,1)' : 'transform 0.3s linear');
     pal.style.transform = P ? 'translateY(' + (-P * dist).toFixed(1) + 'px)' : 'none';
   }
-  var SINK = 0.007;   // per second, only while a question is waiting
+  // He sinks all the time, and the higher he is the faster: a little at the
+  // bottom, much more near the top. Only a run of quick right answers wins.
+  var holdP = false;   // true while he is being cheered off the top
   var lastTick = Date.now();
   setInterval(function () {
     var now = Date.now(), dt = (now - lastTick) / 1000;
     lastTick = now;
-    if (inLevel && Q && !Q.locked && now > Q.t0 && P > 0 && P < 1) { setP(P - SINK * dt, false); }
-  }, 250);
+    if (inLevel && !holdP && P > 0 && P < 1) { setP(P - (0.003 + 0.018 * P) * dt, false); }
+  }, 200);
 
   var lastBoing = 0;
   pal.addEventListener('click', function () {
@@ -856,7 +859,7 @@ var Players = (function () {
       w.innerHTML = '<svg viewBox="0 0 40 40"><path d="M20 3 L25 14.5 L37.5 15.5 L28 23.8 L30.8 36 L20 29.6 L9.2 36 L12 23.8 L2.5 15.5 L15 14.5 Z" fill="#ffd34d" stroke="#e8a823" stroke-width="2" stroke-linejoin="round"/></svg><span>' + D.wins + '</span>';
       mapView.appendChild(w);
     }
-    setP(0, false);
+    holdP = false; setP(0, false);
     app.className = 'map';
     freshOpen = false;
     mood('yay', 900);
@@ -937,8 +940,17 @@ var Players = (function () {
       b.addEventListener('click', function () { answer(b); });
       tiles.appendChild(b);
     });
+    sizeTiles();
     Q.t0 = Date.now() + 350;
     armHint();
+  }
+  function sizeTiles() {   // as big as fits the room beside Wiggly's lane
+    var tl = $('tiles'), t = tl.children, n = t.length, st = $('stage'), W = st.clientWidth, H = st.clientHeight, i, s, gap;
+    if (!n) { return; }
+    gap = Math.min(W, H) * 0.03;
+    s = Math.max(40, Math.min(150, (W - (n - 1) * gap - 8) / n, H * 0.2));
+    tl.style.gap = gap + 'px';
+    for (i = 0; i < n; i++) { t[i].style.width = s + 'px'; t[i].style.fontSize = (s * 0.42) + 'px'; }
   }
   function armHint() {
     clearTimeout(hintT);
@@ -978,7 +990,7 @@ var Players = (function () {
     }
     L.ok++; D.total++;
     // the quicker the answer, the harder he swims up; any right answer lifts him a little
-    setP(P + (dt <= 3000 ? 0.16 : dt <= 5000 ? 0.11 : dt <= QUICK ? 0.07 : 0.03), true);
+    setP(P + (dt <= 3000 ? 0.12 : dt <= 5000 ? 0.07 : dt <= QUICK ? 0.035 : 0.012), true);
     if (dt <= 5000) { tone(380, 0.32, 'sine', 0.1, 1100); }
     save();
     btn.classList.add('good');
@@ -991,17 +1003,17 @@ var Players = (function () {
       if (D.total % REEF_EVERY === 0) { drawReef(true); burst(40); }
       if (unlocked) { D.hi = true; freshOpen = true; save(); setTimeout(showKey, 900); return; }
       if (P >= 1) {   // he has swum right off the top of the screen: a win
-        D.wins++; save(); sFanfare(); burst(100);
+        D.wins++; save(); sFanfare(); burst(100); holdP = true;
         setTimeout(function () {
-          if (!inLevel) { return; }
+          if (!inLevel) { holdP = false; return; }
           pal.style.transition = 'none'; pal.style.transform = 'translateY(' + (-(pal.offsetTop + pal.offsetHeight + 40)) + 'px)';
           void pal.offsetWidth;
-          setP(0, true); mood('yay', 1200);
+          holdP = false; setP(0, true); mood('yay', 1200);
           setTimeout(function () { if (inLevel && Q && Q.locked) { nextQ(Q.N); } }, 1400);
         }, 1800);
         return;
       }
-      setTimeout(function () { if (inLevel && Q && Q.locked) { nextQ(Q.N); } }, 1100);
+      setTimeout(function () { if (inLevel && Q && Q.locked) { nextQ(Q.N); } }, 600);
     });
   }
   function fillGaps(done) {
@@ -1011,12 +1023,12 @@ var Players = (function () {
       gaps.forEach(function (c) { c.setAttribute('class', 'gold'); });
       sPop(5); setTimeout(done, 400); return;
     }
-    per = Math.max(1, Math.ceil(gaps.length / 12));
+    per = Math.max(1, Math.ceil(gaps.length / 10));
     (function tick() {
       var j;
       for (j = 0; j < per && k < gaps.length; j++) { gaps[k++].setAttribute('class', 'gold'); }
       sPop(step++);
-      if (k < gaps.length) { setTimeout(tick, 110); } else { setTimeout(done, 350); }
+      if (k < gaps.length) { setTimeout(tick, 80); } else { setTimeout(done, 250); }
     })();
   }
 
@@ -1036,7 +1048,7 @@ var Players = (function () {
 
   $('home').addEventListener('click', function () { sTap(); Q = null; showMap(); });
 
-  window.addEventListener('resize', function () { sizeCv(); drawReef(false); setP(P, false); });
+  window.addEventListener('resize', function () { sizeCv(); drawReef(false); setP(P, false); sizeTiles(); });
   sizeCv();
   drawReef(false);
   showMap();
