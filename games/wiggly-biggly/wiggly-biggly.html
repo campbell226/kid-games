@@ -161,11 +161,12 @@
   #reef svg { width: 100%; height: 100%; display: block; overflow: visible; }
   #reef .new { transform-box: fill-box; transform-origin: 50% 100%; animation: grow 0.8s ease-out; }
   @keyframes grow { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
-  #reef svg { transform-origin: 50% 100%; }
-  #reef.wash svg { animation: wash 1.8s ease-out; }
-  @keyframes wash {
-    0% { transform: skewX(0) scaleY(1); } 14% { transform: skewX(-7deg) scaleY(0.97); } 32% { transform: skewX(6deg) scaleY(1.02); }
-    50% { transform: skewX(-4deg) scaleY(0.99); } 70% { transform: skewX(2.4deg); } 86% { transform: skewX(-1deg); } 100% { transform: skewX(0) scaleY(1); }
+  #reef .sw { transform-box: fill-box; transform-origin: 50% 100%; }
+  #reef .sw2 { transform-origin: 50% 50%; }
+  #reef.wash .sw { animation: sway 1.8s ease-out var(--dl, 0ms); }
+  @keyframes sway {
+    0% { transform: rotate(0); } 16% { transform: rotate(calc(var(--a, 8deg) * -1)); } 36% { transform: rotate(var(--a, 8deg)); }
+    56% { transform: rotate(calc(var(--a, 8deg) * -0.6)); } 76% { transform: rotate(calc(var(--a, 8deg) * 0.3)); } 100% { transform: rotate(0); }
   }
   #reef.wash .fish { animation: swim 9s ease-in-out infinite alternate, nudge 1.8s ease-out; }
   @keyframes nudge { 0% { translate: 0 0; } 20% { translate: 0 -9px; } 55% { translate: 0 4px; } 100% { translate: 0 0; } }
@@ -180,7 +181,7 @@
   @keyframes keyin { 0% { transform: scale(0) rotate(-90deg); } 70% { transform: scale(1.15) rotate(8deg); } 100% { transform: scale(1) rotate(0); } }
 
   @media (prefers-reduced-motion: reduce) {
-    .tent, #pal.kick #palBody, #pal.kick .tent, #pal.yay #palBody, #reef .fish, #reef.wash svg, #reef .new, .tile, .lvl.fresh, #keyov svg, #board.pulse .gap, .tile.hint { animation: none !important; }
+    .tent, #pal.kick #palBody, #pal.kick .tent, #pal.yay #palBody, #reef .fish, #reef.wash .sw, #reef .new, .tile, .lvl.fresh, #keyov svg, #board.pulse .gap, .tile.hint { animation: none !important; }
     #board.pulse .gap { fill: rgba(255,230,120,0.5); }
     .tile.hint { box-shadow: 0 0 0 8px rgba(255,248,216,0.85), 0 7px 0 rgba(0,0,0,0.28); }
     * { transition: none !important; }
@@ -788,13 +789,14 @@ var Players = (function () {
   var REEF_COL = ['#ff7a9a', '#ffa94d', '#ffd34d', '#b07cff', '#7fd6ff', '#9be37a'];
   function reefItem(i, x, newest) {
     var c = REEF_COL[i % REEF_COL.length], k = i % 5, s = '';
+    var amp = (i % 2 ? -1 : 1) * (7 + (i * 5) % 7), dl = (i * 53) % 280;   // each plant swings its own way, a beat apart
     var cls = newest ? ' class="new"' : '';
     if (k === 0 || k === 3) {
-      s = '<g' + cls + ' transform="translate(' + x + ' 136)"><path d="M0 0V-44M0 -20L-15 -40M0 -30L15 -52M-15 -40L-19 -50M15 -52L20 -60" stroke="' + c + '" stroke-width="8" stroke-linecap="round" fill="none"/></g>';
+      s = '<g' + cls + ' transform="translate(' + x + ' 136)"><g class="sw" style="--a:' + amp + 'deg;--dl:' + dl + 'ms"><path d="M0 0V-44M0 -20L-15 -40M0 -30L15 -52M-15 -40L-19 -50M15 -52L20 -60" stroke="' + c + '" stroke-width="8" stroke-linecap="round" fill="none"/></g></g>';
     } else if (k === 1) {
-      s = '<g' + cls + ' transform="translate(' + x + ' 136)"><path d="M-17 0Q-20 -26 0 -32Q20 -26 17 0Z" fill="' + c + '"/><path d="M0 -2V-30M-9 -2L-10 -26M9 -2L10 -26" stroke="rgba(0,0,0,0.18)" stroke-width="2.4" stroke-linecap="round"/></g>';
+      s = '<g' + cls + ' transform="translate(' + x + ' 136)"><g class="sw" style="--a:' + (amp * 0.5).toFixed(1) + 'deg;--dl:' + dl + 'ms"><path d="M-17 0Q-20 -26 0 -32Q20 -26 17 0Z" fill="' + c + '"/><path d="M0 -2V-30M-9 -2L-10 -26M9 -2L10 -26" stroke="rgba(0,0,0,0.18)" stroke-width="2.4" stroke-linecap="round"/></g></g>';
     } else if (k === 2) {
-      s = '<g' + cls + ' transform="translate(' + x + ' 124)"><path d="M0 -16L5 -5L17 -4L8 4L11 16L0 10L-11 16L-8 4L-17 -4L-5 -5Z" fill="' + c + '" stroke="rgba(0,0,0,0.15)" stroke-width="2" stroke-linejoin="round"/></g>';
+      s = '<g' + cls + ' transform="translate(' + x + ' 124)"><g class="sw sw2" style="--a:' + (amp * 0.8).toFixed(1) + 'deg;--dl:' + dl + 'ms"><path d="M0 -16L5 -5L17 -4L8 4L11 16L0 10L-11 16L-8 4L-17 -4L-5 -5Z" fill="' + c + '" stroke="rgba(0,0,0,0.15)" stroke-width="2" stroke-linejoin="round"/></g></g>';
     } else {
       s = '<g' + cls + ' transform="translate(' + x + ' ' + (60 + (i * 17) % 40) + ')"><g class="fish"><ellipse cx="0" cy="0" rx="17" ry="10" fill="' + c + '"/><path d="M14 0L28 -9V9Z" fill="' + c + '"/><circle cx="-8" cy="-2" r="2.6" fill="#24203a"/></g></g>';
     }
