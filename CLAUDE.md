@@ -91,6 +91,15 @@ device's speech (en-GB) can read it aloud too, but that is off unless
 switched on in the parent panel. The puzzles themselves
 have no words. Every sound effect is synthesised.
 
+Pip and the Hurry-Wind (`games/hurry-wind/`) is written for the elder
+child alone, who reads chapter books, so its story is words on screen to
+read, with no speech at all. It is a deliberate exception to "no text":
+the sums themselves still carry their meaning in pictures. Its Hurry-Wind is
+pretend time pressure on purpose (a shouting cloud, a whoosh, ticking), for
+practising staying steady; it never fails anyone, and its rewards are for
+breathing, retrying and answering in the wind, never for speed. Every sound
+is synthesised.
+
 ## Maps
 
 Hoot's Postcards carries its own world: Natural Earth's 1:110m countries
@@ -126,8 +135,8 @@ from `games/post-a-letter/post-a-letter.html` (it sits just before
 - Don't draw a visible cog or corner dot of your own.
 
 Players: games that keep one child's progress apart from another's (Chess
-Quest, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to Rome) have
-named players. A child
+Quest, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to Rome,
+Pip and the Hurry-Wind) have named players. A child
 may add themselves from the picker (the + tile) without the gate; rename,
 delete, "open everything" and "start again" are parent-only, per player, in
 the panel's Players section. The picker shows only with two or more players
@@ -148,7 +157,7 @@ remembers last game's cast to save rebuilding them. It does not need the
 
 Applied so far to Chess Quest, Dictionary, Numberbots, Post a Letter,
 Post a Number, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to
-Rome and All Walks of Life. The others have no parent controls yet; add
+Rome, All Walks of Life and Pip and the Hurry-Wind. The others have no parent controls yet; add
 the gate when one needs them.
 
 ## Hosting
