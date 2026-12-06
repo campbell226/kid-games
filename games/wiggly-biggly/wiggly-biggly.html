@@ -161,6 +161,14 @@
   #reef svg { width: 100%; height: 100%; display: block; overflow: visible; }
   #reef .new { transform-box: fill-box; transform-origin: 50% 100%; animation: grow 0.8s ease-out; }
   @keyframes grow { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  #reef svg { transform-origin: 50% 100%; }
+  #reef.wash svg { animation: wash 1.8s ease-out; }
+  @keyframes wash {
+    0% { transform: skewX(0) scaleY(1); } 14% { transform: skewX(-7deg) scaleY(0.97); } 32% { transform: skewX(6deg) scaleY(1.02); }
+    50% { transform: skewX(-4deg) scaleY(0.99); } 70% { transform: skewX(2.4deg); } 86% { transform: skewX(-1deg); } 100% { transform: skewX(0) scaleY(1); }
+  }
+  #reef.wash .fish { animation: swim 9s ease-in-out infinite alternate, nudge 1.8s ease-out; }
+  @keyframes nudge { 0% { translate: 0 0; } 20% { translate: 0 -9px; } 55% { translate: 0 4px; } 100% { translate: 0 0; } }
   #reef .fish { animation: swim 9s ease-in-out infinite alternate; }
   @keyframes swim { 0% { transform: translateX(-26px); } 100% { transform: translateX(26px); } }
   #keyov {
@@ -172,7 +180,7 @@
   @keyframes keyin { 0% { transform: scale(0) rotate(-90deg); } 70% { transform: scale(1.15) rotate(8deg); } 100% { transform: scale(1) rotate(0); } }
 
   @media (prefers-reduced-motion: reduce) {
-    .tent, #pal.kick #palBody, #pal.kick .tent, #pal.yay #palBody, #reef .fish, #reef .new, .tile, .lvl.fresh, #keyov svg, #board.pulse .gap, .tile.hint { animation: none !important; }
+    .tent, #pal.kick #palBody, #pal.kick .tent, #pal.yay #palBody, #reef .fish, #reef.wash svg, #reef .new, .tile, .lvl.fresh, #keyov svg, #board.pulse .gap, .tile.hint { animation: none !important; }
     #board.pulse .gap { fill: rgba(255,230,120,0.5); }
     .tile.hint { box-shadow: 0 0 0 8px rgba(255,248,216,0.85), 0 7px 0 rgba(0,0,0,0.28); }
     * { transition: none !important; }
@@ -755,12 +763,7 @@ var Players = (function () {
   // He sinks all the time, and the higher he is the faster: a little at the
   // bottom, much more near the top. Only a run of quick right answers wins.
   var holdP = false;   // true while he is being cheered off the top
-  var lastTick = Date.now();
-  setInterval(function () {
-    var now = Date.now(), dt = (now - lastTick) / 1000;
-    lastTick = now;
-    if (inLevel && !holdP && P > 0 && P < 1) { setP(P - (0.003 + 0.018 * P) * dt, false); }
-  }, 200);
+  var climb = 0, CLIMB_N = 20;   // 20 right answers swim him off the top; he never sinks
 
   var lastBoing = 0;
   pal.addEventListener('click', function () {
@@ -770,18 +773,15 @@ var Players = (function () {
   });
 
   // ---------- the swimming kick: on every right answer, then every 5 s until the next ----------
-  var kickT = 0, kickOff = 0;
+  var kickOff = 0, reefEl = $('reef');
   function kick() {
     clearTimeout(kickOff);
     pal.classList.remove('kick'); void pal.offsetWidth; pal.classList.add('kick');
+    reefEl.classList.remove('wash'); void reefEl.offsetWidth; reefEl.classList.add('wash');   // the kick stirs the water: the sea floor sways
     tone(240, 0.3, 'sine', 0.06, 420);
-    kickOff = setTimeout(function () { pal.classList.remove('kick'); }, 720);
+    kickOff = setTimeout(function () { pal.classList.remove('kick'); reefEl.classList.remove('wash'); }, 1900);
   }
-  function kickLoop() {
-    clearTimeout(kickT);
-    kickT = setTimeout(function () { if (inLevel) { kick(); kickLoop(); } }, 5000);
-  }
-  function kickStop() { clearTimeout(kickT); }
+  function kickStop() { clearTimeout(kickOff); }
 
   // ---------- the reef grows with every right answer ----------
   var reefSvg = $('reefsvg');
@@ -858,7 +858,7 @@ var Players = (function () {
       w.innerHTML = '<svg viewBox="0 0 40 40"><path d="M20 3 L25 14.5 L37.5 15.5 L28 23.8 L30.8 36 L20 29.6 L9.2 36 L12 23.8 L2.5 15.5 L15 14.5 Z" fill="#ffd34d" stroke="#e8a823" stroke-width="2" stroke-linejoin="round"/></svg><span>' + D.wins + '</span>';
       mapView.appendChild(w);
     }
-    holdP = false; setP(0, false); kickStop();
+    holdP = false; climb = 0; setP(0, false); kickStop();
     app.className = 'map';
     freshOpen = false;
     mood('yay', 900);
@@ -988,9 +988,8 @@ var Players = (function () {
       if (dt <= QUICK) { L.run++; if (L.run > L.best) { L.best = L.run; } }   // a slow right answer neither counts nor resets
     }
     L.ok++; D.total++;
-    kick(); kickLoop();
-    // the quicker the answer, the harder he swims up; any right answer lifts him a little
-    setP(P + (dt <= 3000 ? 0.12 : dt <= 5000 ? 0.07 : dt <= QUICK ? 0.035 : 0.012), true);
+    kick();
+    climb++; setP(climb / CLIMB_N, true);   // every right answer, quick or slow, lifts him one twentieth
     if (dt <= 5000) { tone(380, 0.32, 'sine', 0.1, 1100); }
     save();
     btn.classList.add('good');
@@ -1008,7 +1007,7 @@ var Players = (function () {
           if (!inLevel) { holdP = false; return; }
           pal.style.transition = 'none'; pal.style.transform = 'translateY(' + (-(pal.offsetTop + pal.offsetHeight + 40)) + 'px)';
           void pal.offsetWidth;
-          holdP = false; setP(0, true); mood('yay', 1200);
+          holdP = false; climb = 0; setP(0, true); mood('yay', 1200);
           setTimeout(function () { if (inLevel && Q && Q.locked) { nextQ(Q.N); } }, 1400);
         }, 1800);
         return;
