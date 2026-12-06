@@ -97,6 +97,13 @@
   }
   #petbtn svg { display: block; width: 100%; height: 100%; }
   #petbtn.hide { display: none; }
+  #giftbtn {
+    position: fixed; left: 202px; bottom: 14px; z-index: 20;
+    width: 80px; height: 80px; border-radius: 50%; border: 0; padding: 13px;
+    background: rgba(255, 252, 244, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  }
+  #giftbtn svg { display: block; width: 100%; height: 100%; }
+  #giftbtn.hide { display: none; }
   @media (orientation: portrait) {
     #hud { flex-wrap: wrap; }
     .chip { flex: 1 1 calc(50% - 4px); max-width: none; }
@@ -504,6 +511,7 @@
 <div id="turnname"></div>
 <button id="mapbtn" type="button" aria-label="Whole board" class="hide"></button>
 <button id="petbtn" type="button" aria-label="Pet shop" class="hide"></button>
+<button id="giftbtn" type="button" aria-label="Give a gift" class="hide"></button>
 <div id="spin" class="hide" aria-label="Spinner"></div>
 <div id="veil"></div>
 <div id="title"></div>
@@ -4086,10 +4094,65 @@ function petShop(p) {
 }
 $('petbtn').innerHTML = iconSVG('paw');
 $('petbtn').addEventListener('click', function () { initAudio(); if (Gm && phase === 'spin') { SFX.pop(); petShop(cur()); } });
-var petShown = null;
+// Gifts. Before the spin, on your turn, you can give another player some
+// cash or one of your pets. One gift a turn, so coins are not passed back
+// and forth. A pet keeps the life it has left.
+function giftKey() { return Gm.turn + ':' + Gm.cur; }
+function giftees(p) { return Gm.players.filter(function (q) { return q !== p && !q.retired; }); }
+function canGift(p) { return !p.retired && p.age >= 3 && Gm.gaveKey !== giftKey() && giftees(p).length && (p.money > 0 || p.pets.length); }
+function giftStart(p) {
+  if (phase !== 'spin' || veil.classList.contains('open') || !canGift(p)) { return; }
+  var gs = giftees(p);
+  if (gs.length === 1) { giftWhat(p, gs[0]); return; }
+  var opts = gs.map(function (q) { return { face: q, label: q.name, fn: function () { giftWhat(p, q); } }; });
+  opts.push({ no: 1, icon: 'nope', label: 'Back', fn: closeCard });
+  openCard({ p: p, icon: 'gift', title: 'Give a gift to…', opts: opts });
+}
+function giftDone(p, q, text, textQ, chipsP, chipsQ, icon) {
+  Gm.gaveKey = giftKey();
+  if (p.friends.indexOf(q.name) < 0) { p.friends.push(q.name); }
+  if (q.friends.indexOf(p.name) < 0) { q.friends.push(p.name); }
+  tell(p, icon, text); tell(q, icon, textQ);
+  refreshArt(actorOf(p)); refreshArt(actorOf(q));
+  renderHUD(); save();
+  openCard({
+    p: q, icon: icon, title: p.name + ' gave you a gift!', text: textQ, chips: chipsQ, sound: 'friend',
+    ok: function () { openCard({ p: p, icon: 'gift', text: text, chips: chipsP, ok: closeCard, sound: 'good' }); }
+  });
+}
+function giftWhat(p, q) {
+  var opts = [1, 5, 10].map(function (n) {
+    return {
+      icon: 'coin', label: '£' + n, off: p.money < n,
+      fn: function () {
+        p.money -= n; q.money += n;
+        giftDone(p, q, 'You gave ' + q.name + ' £' + n + '.', p.name + ' gave you £' + n + '.',
+          [{ i: 'coin', t: '−£' + n, neg: 1 }, { i: 'heart', t: q.name }], [{ i: 'coin', t: '+£' + n }, { i: 'heart', t: p.name }], 'coin');
+      }
+    };
+  });
+  p.pets.forEach(function (pt) {
+    var P = PETS[pt.k];
+    opts.push({
+      icon: P.i, label: P.n, sub: q.pets.length >= MAXPETS ? q.name + '’s home is full' : '', off: q.pets.length >= MAXPETS,
+      fn: function () {
+        p.pets.splice(p.pets.indexOf(pt), 1); q.pets.push(pt);
+        giftDone(p, q, 'You gave your ' + P.n.toLowerCase() + ' to ' + q.name + '.', p.name + ' gave you a ' + P.n.toLowerCase() + '!',
+          [{ i: P.i, t: P.n, neg: 1 }, { i: 'heart', t: q.name }], [{ i: P.i, t: P.n }, { i: 'heart', t: p.name }], P.i);
+      }
+    });
+  });
+  opts.push({ no: 1, icon: 'nope', label: 'Back', fn: closeCard });
+  openCard({ p: p, face: q, icon: 'gift', title: 'A gift for ' + q.name, text: '£' + p.money + ' to give', opts: opts });
+}
+$('giftbtn').innerHTML = iconSVG('gift');
+$('giftbtn').addEventListener('click', function () { initAudio(); if (Gm && phase === 'spin') { SFX.pop(); giftStart(cur()); } });
+var petShown = null, giftShown = null;
 function syncPet() {
   var on = !!Gm && phase === 'spin' && !cur().retired && cur().age >= 3 && !veil.classList.contains('open');
   if (on !== petShown) { petShown = on; $('petbtn').classList.toggle('hide', !on); }
+  var gon = on && canGift(cur());
+  if (gon !== giftShown) { giftShown = gon; $('giftbtn').classList.toggle('hide', !gon); }
 }
 function landDeed(p) {
   var stg = stageKey(p.age), ds = shuffle(DEEDS.filter(function (d) { return stageMatch(d.s, stg); })).slice(0, 2);
