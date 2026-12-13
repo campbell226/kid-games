@@ -1825,7 +1825,7 @@ function buildBars(song, S) {
 /* =====================================================================
    Sound
    ===================================================================== */
-var recDest = null, bandRec = null, bandDelay = null, ctx = null, master = null, conv = null, noiseBuf = null, shaper = null;
+var recDest = null, bandRec = null, bandDelay = null, bandTap = null, ctx = null, master = null, conv = null, noiseBuf = null, shaper = null;
 function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
@@ -1846,7 +1846,7 @@ function initAudio(offline) {
   var tame = ctx.createBiquadFilter(); tame.type = 'lowpass'; tame.frequency.value = 8500; tame.Q.value = 0.5;
   master.connect(soft); soft.connect(tame); tame.connect(comp); comp.connect(ctx.destination);
   recDest = null;
-  if (!offline && ctx.createMediaStreamDestination) { try { recDest = ctx.createMediaStreamDestination(); bandRec = ctx.createGain(); bandRec.gain.value = 0.8; bandDelay = ctx.createDelay(1); comp.connect(bandDelay); bandDelay.connect(bandRec); bandRec.connect(recDest); } catch (e) { recDest = null; } }
+  if (!offline && ctx.createMediaStreamDestination) { try { recDest = ctx.createMediaStreamDestination(); bandRec = ctx.createGain(); bandRec.gain.value = 0.8; bandDelay = ctx.createDelay(1); comp.connect(bandDelay); bandTap = comp; bandDelay.connect(bandRec); bandRec.connect(recDest); } catch (e) { recDest = null; } }
   conv = ctx.createConvolver();
   var len = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (var c = 0; c < 2; c++) {
@@ -2459,6 +2459,8 @@ Film.arm = function () {
   Film.pick();
   var tracks = [cv.captureStream(30).getVideoTracks()[0], Film.noAudioRec ? null : recDest.stream.getAudioTracks()[0]];
   var mics = Film.stream.getAudioTracks();
+  Film.an = Film.rawAn = Film.bandAn = Film.mg = Film.lv = null;
+  Film.where = ''; Film.env = { t: [], b: [], m: [] }; Film.corr = 0; Film.lagMs = 0; Film.bleed = 0;
   if (mics.length && !Film.noMic) {
     try {
       /* the voice: rumble out, evened up, auto-levelled, then a limiter so it can never clip */
@@ -2471,7 +2473,10 @@ Film.arm = function () {
       Film.an = ctx.createAnalyser(); Film.an.fftSize = 1024; Film.buf = new Float32Array(1024);
       Film.micSrc.connect(hp); hp.connect(lo); lo.connect(lv); lv.connect(Film.mg); Film.mg.connect(lim); lim.connect(recDest);
       Film.mg.connect(Film.an);
-      Film.gain = 1; Film.band = 0.8;
+      Film.gain = 1; Film.band = 0.8; Film.lv = lv;
+      /* to tell the speaker from earbuds: the band as played, and the mic before any levelling */
+      Film.rawAn = ctx.createAnalyser(); Film.rawAn.fftSize = 1024; hp.connect(Film.rawAn);
+      if (bandTap) { Film.bandAn = ctx.createAnalyser(); Film.bandAn.fftSize = 1024; bandTap.connect(Film.bandAn); }
     } catch (e) {}
   }
   Film.out = new MediaStream(tracks.filter(Boolean));
@@ -2499,19 +2504,66 @@ Film.begin = function (sec) {
   /* the new one is already running before the old one stops, so nothing is lost at the join */
   if (old && old.state !== 'inactive') { old.stop(); }
 };
+function rmsOf(an, buf) {
+  an.getFloatTimeDomainData(buf);
+  var sum = 0, n = buf.length;
+  for (var i = 0; i < n; i++) { sum += buf[i] * buf[i]; }
+  return Math.sqrt(sum / n);
+}
+/* Speaker or earbuds?  On the speaker the mic hears the band too, so a clean copy of the band in the clip
+   doubles it, a little late (an echo).  During the bars before the words nobody is singing yet: if the
+   mic's level rises and falls with the band's (kick by kick, at some delay), the band is coming out of the
+   speaker.  Envelopes are compared rather than levels, so room noise or an early singer cannot fool it. */
+Film.listen = function () {
+  if (!Film.rawAn || !Film.bandAn) { return; }
+  var E = Film.env;
+  if (E.t.length > 600) { return; }
+  E.t.push(performance.now()); E.b.push(rmsOf(Film.bandAn, Film.buf)); E.m.push(rmsOf(Film.rawAn, Film.buf));
+};
+Film.decide = function () {
+  var E = Film.env, n = E.t.length, where = 'buds';
+  if (n > 40) {
+    /* both envelopes on an even 20 ms grid */
+    var step = 20, N = Math.floor((E.t[n - 1] - E.t[0]) / step), b = [], m = [], j = 0;
+    for (var i = 0; i < N; i++) {
+      var tt = E.t[0] + i * step;
+      while (j < n - 2 && E.t[j + 1] < tt) { j++; }
+      var f = Math.max(0, Math.min(1, (tt - E.t[j]) / Math.max(1, E.t[j + 1] - E.t[j])));
+      b.push(E.b[j] + (E.b[j + 1] - E.b[j]) * f); m.push(E.m[j] + (E.m[j + 1] - E.m[j]) * f);
+    }
+    /* the best match of the band against the mic, delayed by 0 to 0.9 s */
+    var best = 0, lag = 0;
+    for (var k = 0; k <= 45 && N - k > 60; k++) {
+      var L = N - k, sb = 0, sm2 = 0, sbb = 0, smm = 0, sbm = 0;
+      for (var q = 0; q < L; q++) { var x = b[q], y = m[q + k]; sb += x; sm2 += y; sbb += x * x; smm += y * y; sbm += x * y; }
+      var cov = sbm - sb * sm2 / L, vb = sbb - sb * sb / L, vm = smm - sm2 * sm2 / L;
+      var c = vb > 0 && vm > 0 ? cov / Math.sqrt(vb * vm) : 0;
+      if (c > best) { best = c; lag = k; }
+    }
+    var ms = m.slice().sort(function (p, r) { return p - r; })[Math.floor(N / 2)] || 0;
+    Film.corr = Math.round(best * 100) / 100; Film.lagMs = lag * step; Film.bleed = Math.round(ms * 10000) / 10000;
+    if (best > 0.45 && ms > 0.002) { where = 'speaker'; }
+  }
+  Film.where = where;
+  if (where === 'speaker' && ctx) {
+    /* the mic already has the band, in time with the singer: leave the clean copy out, hold the level the
+       rider found for the band, and squeeze the voice more gently so the band is not pumped by it */
+    if (bandRec) { bandRec.gain.cancelScheduledValues(ctx.currentTime); bandRec.gain.setTargetAtTime(0, ctx.currentTime, 0.03); }
+    if (Film.lv) { Film.lv.ratio.value = 2; Film.lv.threshold.value = -24; }
+  }
+};
 /* a slow volume rider: nudges the voice towards a steady level, and eases the band back while someone is singing */
 Film.level = function () {
   if (!Film.an || !Film.mg || !ctx) { return; }
-  Film.an.getFloatTimeDomainData(Film.buf);
-  var sum = 0, n = Film.buf.length;
-  for (var i = 0; i < n; i++) { sum += Film.buf[i] * Film.buf[i]; }
-  var rms = Math.sqrt(sum / n) / Math.max(0.05, Film.gain), t = ctx.currentTime;
+  if (Film.where === 'speaker') { return; }
+  var rms = rmsOf(Film.an, Film.buf) / Math.max(0.05, Film.gain), t = ctx.currentTime;
   if (rms > 0.01) {
     var want = Math.max(0.35, Math.min(2.5, 0.11 / rms));
     Film.gain += (want - Film.gain) * (want < Film.gain ? 0.08 : 0.01);
     Film.mg.gain.setTargetAtTime(Film.gain, t, 0.1);
   }
-  if (bandRec) { bandRec.gain.setTargetAtTime(rms > 0.02 ? 0.55 : 0.8, t, rms > 0.02 ? 0.08 : 0.5); }
+  /* earbuds: the band steps well back while someone sings, so the voice sits on top */
+  if (bandRec && Film.where) { bandRec.gain.setTargetAtTime(rms > 0.02 ? 0.42 : 0.8, t, rms > 0.02 ? 0.08 : 0.5); }
 };
 /* The singer hears the band late (the speaker, or Bluetooth earbuds, which are slow) and sings to what they hear,
    so in the file the voice trails the band.  Hold the band back by the same amount, plus a trim kept in the menu. */
@@ -2572,10 +2624,12 @@ Film.discard = function () {
 Film.tick = function (L, toStart, bpb, tl, LB) {
   if (!Film.live || Film.ended) { return; }
   var want = L < 0 ? (toStart <= bpb ? 0 : -1) : (L >> 2);
+  if (want >= 0 && !Film.where) { Film.decide(); }
   if (want >= 0 && want !== Film.sec) { Film.begin(want); }
   var now = performance.now();
   if (now - Film.lastDraw < 30) { return; }
   Film.lastDraw = now;
+  if (!Film.where) { Film.listen(); }
   Film.level();
   Film.draw(L, toStart, bpb, tl);
 };
