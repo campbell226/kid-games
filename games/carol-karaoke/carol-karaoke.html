@@ -2417,7 +2417,7 @@ Film.arm = function () {
   cv.width = Film.W; cv.height = Film.H;
   Film.g = cv.getContext('2d');
   Film.pick();
-  var tracks = [cv.captureStream(30).getVideoTracks()[0], recDest.stream.getAudioTracks()[0]];
+  var tracks = [cv.captureStream(30).getVideoTracks()[0], Film.noAudioRec ? null : recDest.stream.getAudioTracks()[0]];
   var mics = Film.stream.getAudioTracks();
   if (mics.length && !Film.noMic) {
     try {
@@ -2440,6 +2440,7 @@ Film.arm = function () {
   stage.classList.add('film'); document.body.classList.add('filming');
 };
 Film.begin = function (sec) {
+  if (Film.noRec) { Film.sec = sec; return; }
   var old = Film.rec, chunks = [], r;
   var opts = { videoBitsPerSecond: 4000000 }; if (Film.mime) { opts.mimeType = Film.mime; }
   try { r = new MediaRecorder(Film.out, opts); } catch (e) { try { r = new MediaRecorder(Film.out); } catch (e2) { Film.live = false; return; } }
