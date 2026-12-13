@@ -2054,8 +2054,12 @@ function playStep(bar, st, t) {
   }
 }
 
+var PERF = { pumpLast: 0, pumpMax: 0, pumpLate: 0, rafLast: 0, rafMax: 0, rafSlow: 0, frames: 0 };
 function pump() {
   if (!cur || !ctx) { return; }
+  var pn = performance.now();
+  if (PERF.pumpLast) { var pg = pn - PERF.pumpLast; if (pg > PERF.pumpMax) { PERF.pumpMax = pg; } if (pg > 200) { PERF.pumpLate++; } }
+  PERF.pumpLast = pn;
   var S = cur.S, ahead = ctx.currentTime + (Film.live && !Film.ended ? 0.9 : 0.22);
   while (cur.next < cur.total && cur.t0 + cur.next * cur.stepDur < ahead) {
     var t = cur.t0 + cur.next * cur.stepDur;
@@ -2193,6 +2197,9 @@ function updateSprites(beat) {
 /* ---------- the frame loop ---------- */
 function frame() {
   raf = requestAnimationFrame(frame);
+  var fn = performance.now();
+  if (PERF.rafLast) { var fg = fn - PERF.rafLast; if (fg > PERF.rafMax) { PERF.rafMax = fg; } if (fg > 100) { PERF.rafSlow++; } PERF.frames++; }
+  PERF.rafLast = fn;
   if (!cur || !ctx) { return; }
   var S = cur.S, st = ctx.currentTime - cur.t0, spb = cur.spb, bpb = S.bpb, LB = 2 * bpb;
   var beat = st / spb, bf = ((beat % 1) + 1) % 1;
@@ -2885,7 +2892,15 @@ function renderOffline(i, secs) {
   for (var n = 0; n < cur.total && cur.t0 + n * cur.stepDur < secs; n++) { playStep(Math.floor(n / S.steps), n % S.steps, cur.t0 + n * cur.stepDur); }
   return oc.startRendering().then(function (buf) { cur = null; ctx = keep; return buf; });
 }
-window.__karaoke = { songs: SONGS, start: startSong, state: function () { return cur; }, render: renderOffline, sty: STY,
+window.__karaoke = { perf: function (reset) {
+    var p = ctx && ctx.playoutStats, o = {
+      pumpMaxMs: Math.round(PERF.pumpMax), pumpOver200ms: PERF.pumpLate, frameMaxMs: Math.round(PERF.rafMax), framesOver100ms: PERF.rafSlow, frames: PERF.frames,
+      state: ctx && ctx.state, rate: ctx && ctx.sampleRate, base: ctx && ctx.baseLatency, out: ctx && ctx.outputLatency, film: Film.live,
+      stats: p ? { fallbackEvents: p.fallbackFramesEvents, fallbackSec: p.fallbackFramesDuration, totalSec: p.totalFramesDuration, avgLat: p.averageLatency, maxLat: p.maximumLatency } : 'none'
+    };
+    if (reset) { PERF.pumpMax = PERF.pumpLate = PERF.rafMax = PERF.rafSlow = PERF.frames = 0; PERF.pumpLast = PERF.rafLast = 0; if (p && p.resetLatency) { p.resetLatency(); } }
+    return o;
+  }, songs: SONGS, start: startSong, state: function () { return cur; }, render: renderOffline, sty: STY,
   sprite: function (i, p) { var d = SPR[i], el = document.createElement('div'); el.className = 'sp' + (d.cls ? ' ' + d.cls : ''); el.style.height = d.s + 'vh'; el.style.width = (d.s * d.w) + 'vh'; el.innerHTML = d.html; spriteLayer.appendChild(el); var r = d.f(p, p * d.dur); el.style.transform = 'translate(' + r[0] + 'vw,' + r[1] + 'vh) rotate(' + r[2] + 'deg) scale(' + r[3] + ',' + r[4] + ')'; return SPR.length; } };
 })();
 </script>
