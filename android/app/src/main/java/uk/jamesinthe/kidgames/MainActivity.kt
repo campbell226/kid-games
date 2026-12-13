@@ -45,8 +45,8 @@ class MainActivity : Activity() {
     // Bridge, where granting it lets the game see it is and put its button away.
     private var fullView: View? = null
 
-    // Whatever wants the microphone - the web view for a game, or the Ear -
-    // waiting while Android asks the person.
+    // Whatever wants the microphone or camera - the web view for a game, or
+    // the Ear - waiting while Android asks the person.
     private val micWaiting = mutableListOf<(Boolean) -> Unit>()
     private var micRequest: PermissionRequest? = null
 
@@ -169,16 +169,19 @@ class MainActivity : Activity() {
 
         override fun onPermissionRequest(request: PermissionRequest) {
             val mic = PermissionRequest.RESOURCE_AUDIO_CAPTURE
-            if (!Site.isOurs(request.origin) || mic !in request.resources) {
+            val cam = PermissionRequest.RESOURCE_VIDEO_CAPTURE
+            val wanted = request.resources.filter { it == mic || it == cam }
+            if (!Site.isOurs(request.origin) || wanted.isEmpty() || wanted.size != request.resources.size) {
                 request.deny()
                 return
             }
             micRequest?.deny()
             micRequest = request
-            withMic { granted ->
-                if (micRequest !== request) return@withMic
+            val perms = wanted.map { if (it == cam) Manifest.permission.CAMERA else Manifest.permission.RECORD_AUDIO }
+            withPermissions(perms) { granted ->
+                if (micRequest !== request) return@withPermissions
                 micRequest = null
-                if (granted) request.grant(arrayOf(mic)) else request.deny()
+                if (granted) request.grant(wanted.toTypedArray()) else request.deny()
             }
         }
 
@@ -188,18 +191,24 @@ class MainActivity : Activity() {
     }
 
     /** Runs [then] with whether the app may use the microphone, asking first if it has not been. */
-    fun withMic(then: (Boolean) -> Unit) {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+    fun withMic(then: (Boolean) -> Unit) = withPermissions(listOf(Manifest.permission.RECORD_AUDIO), then)
+
+    /** As [withMic], for any of the microphone and camera. */
+    private fun withPermissions(perms: List<String>, then: (Boolean) -> Unit) {
+        val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
             then(true)
             return
         }
         micWaiting += then
-        if (micWaiting.size == 1) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_MIC)
+        if (micWaiting.size == 1) {
+            requestPermissions(missing.toTypedArray(), ASK_MIC)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode != ASK_MIC) return
-        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         val waiting = micWaiting.toList()
         micWaiting.clear()
         waiting.forEach { it(granted) }

@@ -18,8 +18,8 @@ import org.json.JSONObject
  *
  * res/raw/bridge.js is run before each page's own scripts, on the games' own
  * address only, and is the only thing that can talk to this. All it can ask
- * for is that some text be said, that the microphone listen once, or that the
- * screen stay on.
+ * for is that some text be said, that the microphone listen once, that the
+ * screen stay on, or that a recorded video be filed (Clips).
  */
 class Bridge(private val activity: MainActivity, private val web: WebView) {
 
@@ -28,6 +28,7 @@ class Bridge(private val activity: MainActivity, private val web: WebView) {
     private val mouth = Mouth(activity, ::tell)
     private val ear = Ear(activity, ::tell)
     private val awake = mutableSetOf<String>()
+    private val clips = Clips(activity, ::tell)
 
     /** False on a web view too old to offer either half, when games fall back as they would without it. */
     fun install(): Boolean {
@@ -65,6 +66,9 @@ class Bridge(private val activity: MainActivity, private val web: WebView) {
             "stop" -> ear.stop(id)
             "abort" -> ear.abort(id)
             "wake" -> wake(id, m.optBoolean("on"))
+            "save" -> clips.part(
+                id, m.optString("name"), m.optString("mime"), m.optInt("n"), m.optInt("parts"), m.optString("data"),
+            )
         }
     }
 
@@ -99,5 +103,6 @@ class Bridge(private val activity: MainActivity, private val web: WebView) {
     fun shutdown() {
         reset()
         mouth.shutdown()
+        clips.shutdown()
     }
 }

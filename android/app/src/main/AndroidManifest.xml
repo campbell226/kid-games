@@ -5,6 +5,9 @@
     <!-- Recorder Garden listens. Android asks the first time it does. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Carol Karaoke can film the singer. Android asks the first time. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Haptic taps from navigator.vibrate. A normal permission: no prompt. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

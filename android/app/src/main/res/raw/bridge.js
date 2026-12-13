@@ -295,4 +295,35 @@
       });
     });
   }
+  // ------------------------------------------------------------ keeping a video
+  // A web view cannot save a file or open the share sheet, so a page that has
+  // recorded a video asks the app to file it: window.kidGamesSave(blob, name)
+  // resolves with {ok, shared}. Only where the app is there to do it.
+  (function () {
+    var PIECE = 384 * 1024;
+    answers.savedpart = function (m) { var w = live[m.id]; if (w) { w.next(m.n + 1); } };
+    answers.saved = function (m) {
+      var w = live[m.id];
+      if (!w) { return; }
+      delete live[m.id];
+      w.resolve({ ok: !!m.ok, shared: !!m.shared });
+    };
+    window.kidGamesSave = function (blob, name) {
+      return new Promise(function (resolve) {
+        var id = newId(), parts = Math.max(1, Math.ceil(blob.size / PIECE));
+        var next = function (n) {
+          if (n >= parts) { return; }
+          var r = new FileReader();
+          r.onload = function () {
+            var data = String(r.result).split(',')[1] || '';
+            send({ t: 'save', id: id, name: name, mime: (blob.type || 'video/mp4').split(';')[0], n: n, parts: parts, data: data });
+          };
+          r.onerror = function () { delete live[id]; resolve({ ok: false, shared: false }); };
+          r.readAsDataURL(blob.slice(n * PIECE, (n + 1) * PIECE));
+        };
+        live[id] = { next: next, resolve: resolve };
+        next(0);
+      });
+    };
+  })();
 })();
