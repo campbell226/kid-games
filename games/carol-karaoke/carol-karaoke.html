@@ -2410,7 +2410,11 @@ Film.open = function () {
   if (Film.stream) { return Promise.resolve(true); }
   return navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-    audio: { echoCancellation: true, noiseSuppression: true }
+    /* All of the phone's own voice processing off.  Echo cancellation puts Android into phone-call mode,
+       which crackles and skips the band; noise suppression chops sustained notes; and the voice chain in
+       Film.arm already levels and limits the voice.  Any band that leaks into the mic arrives about as late
+       as bandDelay holds the recorded band, so the two line up. */
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
   }).then(function (s) {
     Film.stream = s;
     var v = Film.video = document.createElement('video');
