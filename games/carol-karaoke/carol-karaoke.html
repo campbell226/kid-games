@@ -2424,11 +2424,10 @@ Film.open = function () {
   if (Film.stream) { return Promise.resolve(true); }
   return navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-    /* Echo cancellation on: without it the band leaks from the speaker into the mic and the clip has an echo.
-       It puts Android into call mode, but the crackle once blamed on that was really the audio buffer (see
-       initAudio).  Noise suppression stays off (it chops sustained notes), and so does automatic gain: the
-       voice chain in Film.arm levels and limits the voice itself. */
-    audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
+    /* All of the phone's voice processing off.  Echo cancellation puts Android into call mode, and the band
+       came out unusable through it (tried twice).  Noise suppression chops sustained notes, and the voice
+       chain in Film.arm levels and limits the voice itself. */
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
   }).then(function (s) {
     Film.stream = s;
     var v = Film.video = document.createElement('video');
