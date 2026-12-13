@@ -1816,7 +1816,7 @@ function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { return; }
-  ctx = offline || (Film.on ? new AC({ latencyHint: 'playback' }) : new AC());
+  ctx = offline || (Film.on ? new AC({ latencyHint: Film.hint || 'playback' }) : new AC());
   var comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
   master = ctx.createGain(); master.gain.value = 0.85;
@@ -2419,7 +2419,7 @@ Film.arm = function () {
   Film.pick();
   var tracks = [cv.captureStream(30).getVideoTracks()[0], recDest.stream.getAudioTracks()[0]];
   var mics = Film.stream.getAudioTracks();
-  if (mics.length) {
+  if (mics.length && !Film.noMic) {
     try {
       /* the voice: rumble out, evened up, auto-levelled, then a limiter so it can never clip */
       Film.micSrc = ctx.createMediaStreamSource(new MediaStream(mics));
@@ -2892,7 +2892,7 @@ function renderOffline(i, secs) {
   for (var n = 0; n < cur.total && cur.t0 + n * cur.stepDur < secs; n++) { playStep(Math.floor(n / S.steps), n % S.steps, cur.t0 + n * cur.stepDur); }
   return oc.startRendering().then(function (buf) { cur = null; ctx = keep; return buf; });
 }
-window.__karaoke = { perf: function (reset) {
+window.__karaoke = { film: Film, perf: function (reset) {
     var p = ctx && ctx.playoutStats, o = {
       pumpMaxMs: Math.round(PERF.pumpMax), pumpOver200ms: PERF.pumpLate, frameMaxMs: Math.round(PERF.rafMax), framesOver100ms: PERF.rafSlow, frames: PERF.frames,
       state: ctx && ctx.state, rate: ctx && ctx.sampleRate, base: ctx && ctx.baseLatency, out: ctx && ctx.outputLatency, film: Film.live,
