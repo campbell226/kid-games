@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wrong Reading</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: row; overflow: hidden;
+    background: #bfe6f7;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #wrap { flex: 1 1 62%; min-width: 0; min-height: 0; position: relative; background: linear-gradient(#bfe6f7 0 18%, #7fbe5c 18%); }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #side {
+    flex: 0 0 38%; min-width: 0; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4vmin; padding: 2vmin 3vmin;
+    background: linear-gradient(#fff6d6, #ffe9a8);
+    border-left: 6px solid #f0c54a;
+  }
+  @media (orientation: portrait) {
+    body { flex-direction: column; }
+    #wrap { flex: 1 1 60%; width: 100%; }
+    #card { flex: 1 1 auto; width: auto; }
+    #side { flex: 0 0 38%; width: 100%; flex-direction: row; gap: 4vmin; border-left: 0; border-top: 6px solid #f0c54a; }
+  }
+  #card {
+    flex: 0 1 auto; width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%;
+    background: #fff; border: 5px solid #f0a83a; border-radius: 26px;
+    box-shadow: 0 6px 0 #d98d1d;
+    padding: 2.5vmin 2vmin; text-align: center; overflow: hidden;
+  }
+  #word {
+    display: inline-block; max-width: none;
+    font-weight: 800; line-height: 1.1; color: #2d3b57; white-space: nowrap;
+    font-size: clamp(40px, 12vmin, 120px); letter-spacing: 0.02em;
+  }
+  #heard { min-height: 1.4em; font-size: 16px; color: #8a8f9c; margin-top: 4px; }
+  #ctl { display: flex; align-items: center; justify-content: center; gap: 4vmin; flex: 0 0 auto; }
+  .big {
+    position: relative; width: clamp(96px, 22vmin, 170px); height: clamp(96px, 22vmin, 170px);
+    border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: #fff;
+    box-shadow: 0 7px 0 rgba(0,0,0,0.22); -webkit-tap-highlight-color: transparent;
+  }
+  .big:active { transform: translateY(4px); box-shadow: 0 3px 0 rgba(0,0,0,0.22); }
+  .big svg { width: 58%; height: 58%; display: block; margin: 21% auto; }
+  #mic { background: #e5453b; }
+  #mic.ready { animation: nudge 2.4s ease-in-out infinite; }
+  #mic.listen { background: #ff2a6d; }
+  #mic .ring { position: absolute; inset: -6px; border-radius: 50%; border: 5px solid #ff2a6d; opacity: 0; pointer-events: none; }
+  #mic.listen .ring { animation: ripple 1.2s ease-out infinite; }
+  #mic.listen .ring.b { animation-delay: 0.6s; }
+  #mic.busy { background: #aab2c0; }
+  #yes { background: #2bb34a; }
+  #no { background: #e5453b; }
+  #again { background: #2c8fe0; }
+  @keyframes nudge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  @keyframes ripple { 0% { transform: scale(1); opacity: 0.85; } 100% { transform: scale(1.55); opacity: 0; } }
+  @keyframes flick { 0%, 70%, 100% { transform: scaleX(1); } 78% { transform: scaleX(0.55); } 86% { transform: scaleX(1.12); } 94% { transform: scaleX(0.7); } }
+  #tongue { transform-box: fill-box; transform-origin: right center; animation: flick 3.4s ease-in-out infinite; }
+  #banner { position: fixed; left: 0; right: 0; top: 0; }
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
+  [hidden] { display: none !important; }
+
+  /* parent panel */
+  #parent { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(12,24,40,0.6); }
+  #parent.on { display: flex; }
+  #panel { background: #fdfaf3; color: #22303f; border-radius: 18px; padding: 18px 20px; width: min(420px, 92vw); max-height: 92vh; overflow: auto; box-shadow: 0 18px 50px rgba(0,0,0,0.35); font-size: 16px; }
+  #panel h2 { margin: 0 0 4px; font-size: 22px; }
+  #panel .sub { margin: 0 0 12px; font-size: 14px; color: #5b6673; }
+  #panel h3 { margin: 14px 0 6px; font-size: 15px; }
+  .sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 2px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+  .sw .track { flex: 0 0 auto; position: relative; width: 74px; height: 36px; border-radius: 18px; background: #b8c0cc; transition: background 0.15s; }
+  .sw .knob { position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: transform 0.15s; }
+  .sw .lbl { position: absolute; top: 0; height: 36px; line-height: 36px; font-size: 13px; font-weight: 700; color: #fff; }
+  .sw .lbl.on { left: 10px; display: none; } .sw .lbl.off { right: 9px; }
+  .sw[aria-checked="true"] .track { background: #2bb34a; }
+  .sw[aria-checked="true"] .knob { transform: translateX(38px); }
+  .sw[aria-checked="true"] .lbl.on { display: block; } .sw[aria-checked="true"] .lbl.off { display: none; }
+  .pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 6px; border: 2px solid #cfd8e0; border-radius: 11px; background: #fff; font: inherit; color: inherit; margin-bottom: 6px; cursor: pointer; text-align: left; }
+  .pick .tick { width: 22px; font-weight: 800; color: #2bb34a; }
+  .pick[aria-checked="true"] { border-color: #2bb34a; background: #effaf1; }
+  .wide { display: block; width: 100%; margin-top: 10px; min-height: 48px; border: 2px solid #cfd8e0; border-radius: 11px; background: #fff; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) {
+    #mic.ready, #mic.listen .ring, #tongue { animation: none; }
+    #mic.listen .ring { opacity: 0.6; }
+    .sw .knob, .sw .track { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="wrap">
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 760" preserveAspectRatio="xMidYMid meet" aria-label="Wrong Reading">
+  <defs>
+    <linearGradient id="wr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3f4"/><stop offset="1" stop-color="#d9f2fb"/></linearGradient>
+    <linearGradient id="wr-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad46d"/><stop offset="1" stop-color="#6bb04f"/></linearGradient>
+    <radialGradient id="wr-sun" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff6c8" stop-opacity="0.95"/><stop offset="1" stop-color="#ffd34d" stop-opacity="0"/></radialGradient>
+    <path id="wr-banana" d="M-30 -14 C-24 22 12 38 42 20 C46 18 48 22 44 26 C14 50 -34 34 -40 -10 C-40 -16 -32 -18 -30 -14 Z"/>
+  </defs>
+
+  <rect width="800" height="760" fill="url(#wr-sky)"/>
+  <circle cx="90" cy="70" r="70" fill="url(#wr-sun)"/><circle cx="90" cy="70" r="30" fill="#ffd84d"/>
+  <g fill="#fff" opacity="0.9">
+    <ellipse cx="330" cy="66" rx="52" ry="18"/><ellipse cx="364" cy="52" rx="34" ry="18"/>
+    <ellipse cx="560" cy="108" rx="44" ry="15"/><ellipse cx="588" cy="96" rx="28" ry="14"/>
+  </g>
+  <path d="M0 140 Q160 90 330 150 T800 120 V760 H0 Z" fill="#b7e08f"/>
+  <rect x="0" y="150" width="800" height="610" fill="url(#wr-grass)" opacity="0.9"/>
+  <g fill="#fff" opacity="0.85">
+    <circle cx="40" cy="620" r="6"/><circle cx="260" cy="610" r="6"/><circle cx="520" cy="740" r="6"/><circle cx="760" cy="470" r="6"/><circle cx="30" cy="290" r="6"/><circle cx="440" cy="450" r="6"/>
+  </g>
+  <g fill="#ffcf40" opacity="0.9">
+    <circle cx="40" cy="620" r="2.5"/><circle cx="260" cy="610" r="2.5"/><circle cx="520" cy="740" r="2.5"/><circle cx="760" cy="470" r="2.5"/><circle cx="30" cy="290" r="2.5"/><circle cx="440" cy="450" r="2.5"/>
+  </g>
+
+  <!-- banana tree, top right -->
+  <g id="tree" transform="translate(690 150)">
+    <path d="M-10 0 C-6 -50 -4 -100 6 -150 L20 -150 C14 -100 14 -50 22 0 Z" fill="#9a6a3a"/>
+    <g fill="#4aa83c" stroke="#2f7a2a" stroke-width="3" stroke-linejoin="round">
+      <path d="M12 -150 C-40 -200 -100 -170 -120 -130 C-80 -160 -40 -160 12 -148 Z"/>
+      <path d="M12 -150 C40 -215 100 -215 130 -170 C90 -190 50 -180 12 -148 Z"/>
+      <path d="M12 -150 C-10 -210 -50 -230 -90 -220 C-50 -205 -30 -185 12 -148 Z"/>
+      <path d="M12 -150 C60 -150 110 -120 120 -90 C90 -115 50 -125 12 -148 Z"/>
+    </g>
+    <g transform="translate(14 -140) scale(0.5)" fill="#ffd93b" stroke="#c99a12" stroke-width="4">
+      <use href="#wr-banana" transform="translate(-30 20) rotate(40)"/><use href="#wr-banana" transform="translate(14 28) rotate(10)"/><use href="#wr-banana" transform="translate(44 12) rotate(-20)"/>
+    </g>
+  </g>
+
+  <!-- snake body and squares -->
+  <g id="body"></g>
+  <g id="dots"></g>
+  <g id="head" transform="translate(130 210)">
+    <ellipse cx="-34" cy="0" rx="80" ry="56" fill="#5fb83a" stroke="#2f7a2a" stroke-width="6"/>
+    <ellipse cx="-22" cy="0" rx="42" ry="24" fill="#8fd65a" opacity="0.55"/>
+    <ellipse cx="-70" cy="-42" rx="12" ry="6" fill="#ff9db8" opacity="0.7"/><ellipse cx="-70" cy="42" rx="12" ry="6" fill="#ff9db8" opacity="0.7"/>
+    <g id="mouthG">
+      <path id="tongue" d="M-112 0 L-160 0 M-150 0 L-166 -10 M-150 0 L-166 10" stroke="#e0334c" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <ellipse id="mouth" cx="-108" cy="0" rx="4" ry="14" fill="#5b1022"/>
+    </g>
+    <circle cx="-96" cy="-12" r="3" fill="#2f7a2a"/><circle cx="-96" cy="12" r="3" fill="#2f7a2a"/>
+    <g id="eyeL" transform="translate(-52 -30)"><circle r="17" fill="#fff" stroke="#2f7a2a" stroke-width="3"/><circle class="pup" cx="-4" r="8" fill="#1d2a24"/><circle cx="-7" cy="-3" r="2.5" fill="#fff"/><path class="lidHalf" d="M-18 0 A18 18 0 0 1 18 0 Z" fill="#5fb83a" stroke="#2f7a2a" stroke-width="3" display="none"/><g class="lidHappy" display="none"><circle r="18" fill="#5fb83a"/><path d="M-12 4 Q0 -12 12 4" stroke="#1d2a24" stroke-width="4" fill="none" stroke-linecap="round"/></g></g>
+    <g id="eyeR" transform="translate(-52 30)"><circle r="17" fill="#fff" stroke="#2f7a2a" stroke-width="3"/><circle class="pup" cx="-4" r="8" fill="#1d2a24"/><circle cx="-7" cy="-3" r="2.5" fill="#fff"/><path class="lidHalf" d="M-18 0 A18 18 0 0 1 18 0 Z" fill="#5fb83a" stroke="#2f7a2a" stroke-width="3" display="none"/><g class="lidHappy" display="none"><circle r="18" fill="#5fb83a"/><path d="M-12 4 Q0 -12 12 4" stroke="#1d2a24" stroke-width="4" fill="none" stroke-linecap="round"/></g></g>
+  </g>
+
+  <g id="lump" display="none"><circle r="40" fill="#ffe27a" opacity="0.6"/></g>
+  <g id="bananaG" display="none"><use href="#wr-banana" fill="#ffd93b" stroke="#c99a12" stroke-width="4"/></g>
+
+  <!-- the monkey, standing on the snake -->
+  <g id="monkey" transform="translate(120 650)">
+    <ellipse cx="0" cy="-1" rx="30" ry="7" fill="#000" opacity="0.18"/>
+    <g id="mflip">
+      <path d="M-20 -22 C-62 -14 -58 -64 -36 -52" stroke="#8a5428" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <ellipse cx="0" cy="-34" rx="26" ry="26" fill="#a0662f"/>
+      <ellipse cx="0" cy="-28" rx="15" ry="16" fill="#f1d3a5"/>
+      <ellipse cx="-14" cy="-6" rx="12" ry="7" fill="#8a5428"/><ellipse cx="14" cy="-6" rx="12" ry="7" fill="#8a5428"/>
+      <ellipse id="armL" cx="-27" cy="-30" rx="8" ry="15" fill="#a0662f"/><ellipse id="armR" cx="27" cy="-30" rx="8" ry="15" fill="#a0662f"/>
+      <circle cx="-36" cy="-72" r="13" fill="#a0662f"/><circle cx="36" cy="-72" r="13" fill="#a0662f"/>
+      <circle cx="-36" cy="-72" r="7" fill="#f1d3a5"/><circle cx="36" cy="-72" r="7" fill="#f1d3a5"/>
+      <circle cx="0" cy="-68" r="33" fill="#a0662f"/>
+      <path d="M-26 -72 C-26 -90 -8 -82 0 -74 C8 -82 26 -90 26 -72 C28 -50 12 -42 0 -42 C-12 -42 -28 -50 -26 -72 Z" fill="#f1d3a5"/>
+      <g id="mEyes"><circle cx="-11" cy="-68" r="6" fill="#fff"/><circle cx="11" cy="-68" r="6" fill="#fff"/><circle class="mp" cx="-11" cy="-68" r="3.4" fill="#2a1d18"/><circle class="mp" cx="11" cy="-68" r="3.4" fill="#2a1d18"/></g>
+      <ellipse cx="-3" cy="-58" rx="2.4" ry="1.6" fill="#8a5428"/><ellipse cx="3" cy="-58" rx="2.4" ry="1.6" fill="#8a5428"/>
+      <g id="mf-idle"><path d="M-10 -51 Q0 -44 10 -51" stroke="#4a2c16" stroke-width="3.5" fill="none" stroke-linecap="round"/></g>
+      <g id="mf-glee" display="none"><path d="M-14 -53 Q0 -33 14 -53 Z" fill="#6b1d3a" stroke="#4a2c16" stroke-width="3" stroke-linejoin="round"/><ellipse cx="0" cy="-45" rx="6" ry="3.5" fill="#ff7a8f"/><path d="M-20 -80 Q-11 -86 -4 -80 M4 -80 Q11 -86 20 -80" stroke="#4a2c16" stroke-width="3" fill="none" stroke-linecap="round"/></g>
+      <g id="mf-oh" display="none"><ellipse cx="0" cy="-48" rx="5" ry="7" fill="#6b1d3a" stroke="#4a2c16" stroke-width="2.5"/><path d="M-20 -77 L-5 -82 M5 -82 L20 -77" stroke="#4a2c16" stroke-width="3" fill="none" stroke-linecap="round"/></g>
+      <g id="mf-hmm" display="none"><path d="M-8 -48 L8 -50" stroke="#4a2c16" stroke-width="3.5" fill="none" stroke-linecap="round"/></g>
+    </g>
+  </g>
+</svg>
+</div>
+
+<div id="side">
+  <div id="card"><div id="word"></div><div id="heard"></div></div>
+  <div id="ctl">
+    <button class="big" id="mic" type="button" aria-label="Microphone">
+      <span class="ring"></span><span class="ring b"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12" rx="3.5" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8.5 22h7" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </button>
+    <button class="big" id="no" type="button" aria-label="Wrong" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>
+    </button>
+    <button class="big" id="yes" type="button" aria-label="Right" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5L9.5 18L20 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="big" id="again" type="button" aria-label="Play again" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.1-5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M20 3v6h-6z" fill="#fff"/></svg>
+    </button>
+  </div>
+</div>
+
+<canvas id="fx"></canvas>
+
+<script>
+// Adult gate. The same block sits in every game that has parent controls.
+// A gear in the top-right flashes three times at launch so a grown-up knows
+// it is there, then is invisible. Hold it for 1.5 s and it asks one
+// random question with a number pad. Right opens the controls; wrong
+// closes quietly. It is a speed bump for a button-bashing child, not security.
+// Use: var gearBtn = AdultGate.attach(openParent);
+var AdultGate = (function () {
+  'use strict';
+  var QS = [
+    ['What is 2 to the power 3?', 8],
+    ['What is the first digit of pi?', 3],
+    ['What are the first two digits of pi after the point?', 14],
+    ['How many days are there in a leap year?', 366],
+    ['What is 7 × 8?', 56],
+    ['What is the square root of 144?', 12],
+    ['How many players are on the pitch for one football team?', 11],
+    ['At what temperature in °C does water boil?', 100],
+    ['How many minutes are there in a day?', 1440],
+    ['What is the atomic number of carbon?', 6],
+    ['What is 15% of 200?', 30],
+    ['How many degrees do the angles of a triangle add up to?', 180]
+  ];
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function css(n, s) { n.style.cssText = s; return n; }
+
+  function attach(open) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Parent controls');
+    btn.innerHTML = '<svg viewBox="0 0 40 40" width="100%" height="100%"><path fill="#fff" fill-rule="evenodd" d="M17.5 7.2L18.1 2.6L21.9 2.6L22.5 7.2L27.2 9.2L30.9 6.3L33.7 9.1L30.8 12.8L32.8 17.5L37.4 18.1L37.4 21.9L32.8 22.5L30.8 27.2L33.7 30.9L30.9 33.7L27.2 30.8L22.5 32.8L21.9 37.4L18.1 37.4L17.5 32.8L12.8 30.8L9.1 33.7L6.3 30.9L9.2 27.2L7.2 22.5L2.6 21.9L2.6 18.1L7.2 17.5L9.2 12.8L6.3 9.1L9.1 6.3L12.8 9.2ZM20 13.6a6.4 6.4 0 1 0 0.01 0Z"/></svg>';
+    css(btn, 'position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));' +
+      'width:56px;height:56px;padding:12px;border:0;border-radius:50%;background:rgba(0,0,0,0.35);' +
+      'opacity:0;z-index:40;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;');
+    document.body.appendChild(btn);
+
+    // Three flashes, then gone. Reduced motion: held steady, then a fade.
+    if (btn.animate) {
+      btn.animate(RM
+        ? [{ opacity: 0.8 }, { opacity: 0.8, offset: 0.8 }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity: 0.8, offset: 0.08 }, { opacity: 0, offset: 0.16 },
+           { opacity: 0.8, offset: 0.32 }, { opacity: 0, offset: 0.4 },
+           { opacity: 0.8, offset: 0.56 }, { opacity: 0 }],
+        { duration: RM ? 3000 : 2400, delay: 700, fill: 'none' });
+    }
+
+    var t = 0;
+    function stop() { clearTimeout(t); }
+    btn.addEventListener('pointerdown', function () { stop(); t = setTimeout(ask, 1500); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (e) { btn.addEventListener(e, stop); });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    function ask() {
+      var q = QS[Math.floor(Math.random() * QS.length)], typed = '';
+      var wrap = css(document.createElement('div'),
+        'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(12,24,40,0.6);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
+      var box = css(document.createElement('div'),
+        'background:#fdfaf3;color:#22303f;border-radius:18px;padding:18px;width:min(320px,92vw);' +
+        'box-shadow:0 18px 50px rgba(0,0,0,0.35);text-align:center;');
+      var qt = css(document.createElement('div'), 'font-size:16px;margin-bottom:10px;min-height:46px;');
+      qt.textContent = q[0];
+      var shown = css(document.createElement('div'),
+        'font-size:30px;font-weight:700;height:46px;line-height:46px;border-radius:10px;background:#fff;border:2px solid #cfd8e0;margin-bottom:10px;');
+      var pad = css(document.createElement('div'), 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;');
+      box.appendChild(qt); box.appendChild(shown); box.appendChild(pad);
+      wrap.appendChild(box);
+      function close() { if (wrap.parentNode) { wrap.parentNode.removeChild(wrap); } document.removeEventListener('keydown', key); }
+      function submit() { var ok = typed !== '' && +typed === q[1]; close(); if (ok) { open(); } }
+      function press(k) {
+        if (k === 'ok') { submit(); return; }
+        if (k === 'del') { typed = typed.slice(0, -1); }
+        else if (typed.length < 5) { typed += k; }
+        shown.textContent = typed;
+      }
+      function key(e) {
+        if (e.key === 'Escape') { close(); }
+        else if (e.key === 'Enter') { submit(); }
+        else if (e.key === 'Backspace') { press('del'); }
+        else if (/^[0-9]$/.test(e.key)) { press(e.key); }
+      }
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].forEach(function (k) {
+        var b = css(document.createElement('button'),
+          'min-height:52px;border:2px solid #cfd8e0;border-radius:11px;background:' + (k === 'ok' ? '#c8102e' : '#fff') +
+          ';color:' + (k === 'ok' ? '#fff' : '#22303f') + ';font:inherit;font-size:22px;font-weight:600;cursor:pointer;');
+        b.type = 'button';
+        b.textContent = k === 'del' ? '⌫' : (k === 'ok' ? '✓' : k);
+        b.addEventListener('click', function () { press(k); });
+        pad.appendChild(b);
+      });
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
+      document.addEventListener('keydown', key);
+      document.body.appendChild(wrap);
+    }
+    return btn;
+  }
+  return { attach: attach };
+})();
+</script>
+
+<div id="parent" role="dialog" aria-modal="true" aria-label="Parent controls">
+  <div id="panel">
+    <h2>Parent controls</h2>
+    <p class="sub">Reading it right slides the monkey down the snake and the snake eats a banana. Reading it wrong climbs towards the head. That is the joke.</p>
+
+    <button type="button" class="sw" id="swMic" role="switch" aria-checked="true">
+      <span>Listen with the microphone<br><small>Off (or no microphone): a grown-up taps the tick or the cross.</small></span>
+      <span class="track"><span class="lbl on">On</span><span class="lbl off">Off</span><span class="knob"></span></span>
+    </button>
+    <button type="button" class="sw" id="swHeard" role="switch" aria-checked="false">
+      <span>Show what it heard</span>
+      <span class="track"><span class="lbl on">On</span><span class="lbl off">Off</span><span class="knob"></span></span>
+    </button>
+
+    <h3>Words</h3>
+    <div id="levels">
+      <button type="button" class="pick" role="radio" data-l="mixed" aria-checked="true"><span class="tick">✓</span>Mixed, easy ones first</button>
+      <button type="button" class="pick" role="radio" data-l="0" aria-checked="false"><span class="tick"></span>Easy only</button>
+      <button type="button" class="pick" role="radio" data-l="1" aria-checked="false"><span class="tick"></span>Medium only</button>
+      <button type="button" class="pick" role="radio" data-l="2" aria-checked="false"><span class="tick"></span>Tricky only</button>
+    </div>
+
+    <button type="button" class="wide" id="restart">Start again from the tail</button>
+    <button type="button" class="wide" id="closeP">Back to the game</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var N = 30;            // squares from tail to head
+  var UP = 3;            // squares climbed for a wrong reading
+  var DOWN = 2;          // squares slid for a right one
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) { n.setAttribute(k, attrs[k]); }
+    return n;
+  }
+  var rq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var reduced = rq.matches;
+  if (rq.addEventListener) { rq.addEventListener('change', function (e) { reduced = e.matches; }); }
+
+  // ---------------------------------------------------------------- words
+  var WORDS = [
+    // easy
+    ['cat dog sun hat big red jump play frog milk tree fish book star moon rain ship home bird cake door farm hand king lamp nest pink rock sand snow swim tent wind blue green happy water apple table'
+      + ' pig duck bed bus cup sock'].join(' ').split(' '),
+    // medium
+    ('friend because again school people little mother father brother sister house garden animal window yellow orange purple monkey tiger rabbit dragon castle forest bridge circle flower market pencil picture shadow summer winter spring thunder whisper jungle kitchen morning evening pocket rocket planet magic laugh great young').split(' '),
+    // tricky
+    ('knight island answer whistle wrist gnome thought though through enough daughter neighbour favourite February library Wednesday business calendar different difficult exercise strength minute quarter queue separate special therefore building busy guard guide heart height group imagine important interesting material medicine natural notice ordinary particular perhaps popular position promise reign sentence straight suppose surprise weight woman women').split(' ')
+  ];
+  // Words that sound the same, so a recogniser's other spelling still counts.
+  var SAME = ['night knight', 'right write', 'new knew', 'know no', 'two to too', 'hear here', 'sea see', 'their there', 'whole hole',
+    'would wood', 'where wear', 'four for', 'eight ate', 'son sun', 'one won', 'blue blew', 'flower flour', 'tail tale', 'meat meet',
+    'pair pear', 'plain plane', 'sail sale', 'weak week', 'bear bare', 'break brake', 'mail male', 'road rode', 'not knot',
+    'reign rain', 'guessed guest', 'heart hart', 'great grate', 'berry bury', 'dear deer', 'bee be', 'sew so', 'mist missed',
+    'queue q cue', 'quarter quata', 'knight nite', 'gnome nome', 'wrist rist', 'busy bizzy', 'though tho', 'ordinary ordnery'];
+  var ACCEPT = {};
+  SAME.forEach(function (g) {
+    var ws = g.split(' ');
+    ws.forEach(function (w) { ACCEPT[w] = (ACCEPT[w] || [w]).concat(ws.filter(function (x) { return x !== w; })); });
+  });
+
+  var decks = [[], [], []];
+  var seen = 0, current = '';
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function tierFor() {
+    if (S.level !== 'mixed') { return +S.level; }
+    var r = Math.random();
+    if (seen < 8) { return 0; }
+    if (seen < 20) { return r < 0.6 ? 0 : 1; }
+    if (seen < 40) { return r < 0.2 ? 0 : (r < 0.7 ? 1 : 2); }
+    return r < 0.1 ? 0 : (r < 0.5 ? 1 : 2);
+  }
+  function pickWord() {
+    var t = tierFor();
+    if (!decks[t].length) { decks[t] = shuffle(WORDS[t].filter(Boolean)); }
+    var w = decks[t].pop();
+    if (w === current && decks[t].length) { w = decks[t].pop(); }
+    seen++;
+    return w;
+  }
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function matches(target, alts) {
+    var t = norm(target).replace(/ /g, ''), ok = ACCEPT[t] || [t];
+    for (var i = 0; i < alts.length; i++) {
+      var n = norm(alts[i]);
+      if (n.replace(/ /g, '') === t) { return true; }
+      var ws = n.split(' ');
+      for (var j = 0; j < ws.length; j++) { if (ok.indexOf(ws[j]) >= 0) { return true; } }
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------- settings
+  var KEY = 'wrongReading.v1';
+  var S = { mic: true, heard: false, level: 'mixed' };
+  try { var sv = JSON.parse(localStorage.getItem(KEY) || '{}'); for (var k in sv) { if (k in S) { S[k] = sv[k]; } } } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // ---------------------------------------------------------------- sound
+  var ac = null, master = null;
+  function audio() {
+    if (!ac) {
+      var C = window.AudioContext || window.webkitAudioContext;
+      if (!C) { return null; }
+      try { ac = new C(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination); } catch (e) { ac = null; return null; }
+    }
+    if (ac.state === 'suspended') { ac.resume(); }
+    return ac;
+  }
+  function tone(f, t0, dur, type, vol, f2) {
+    var a = audio(); if (!a) { return; }
+    var o = a.createOscillator(), g = a.createGain(), s = a.currentTime + (t0 || 0);
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f, s);
+    if (f2) { o.frequency.exponentialRampToValueAtTime(f2, s + dur); }
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, s + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+    o.connect(g); g.connect(master); o.start(s); o.stop(s + dur + 0.05);
+  }
+  function noise(t0, dur, freq, vol) {
+    var a = audio(); if (!a) { return; }
+    var len = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * (1 - i / len); }
+    var src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), s = a.currentTime + (t0 || 0);
+    src.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = vol || 0.3;
+    src.connect(f); f.connect(g); g.connect(master); src.start(s);
+  }
+  function sPing() { tone(660, 0, 0.1, 'sine', 0.16); tone(990, 0.07, 0.12, 'sine', 0.14); }
+  function sShrug() { tone(300, 0, 0.18, 'triangle', 0.14, 240); tone(240, 0.2, 0.25, 'triangle', 0.14, 190); }
+  function sHop(i, dir) {
+    var f = dir > 0 ? 300 + (i % 10) * 26 : 640 - (i % 10) * 24;
+    tone(f, 0, 0.09, 'triangle', 0.13, f * (dir > 0 ? 1.18 : 0.85));
+  }
+  function sWrong() {       // a big silly celebration for a wrong reading
+    tone(260, 0, 0.55, 'sine', 0.2, 1300);
+    [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.45 + i * 0.1, 0.22, 'triangle', 0.16); });
+  }
+  function sRight() {       // a droopy trombone for getting it right
+    tone(392, 0, 0.34, 'sawtooth', 0.09, 370);
+    tone(370, 0.36, 0.34, 'sawtooth', 0.09, 349);
+    tone(349, 0.72, 0.8, 'sawtooth', 0.09, 233);
+  }
+  function sChomp() { noise(0, 0.1, 900, 0.5); tone(170, 0, 0.12, 'square', 0.1, 80); }
+  function sSlide() { tone(900, 0, 0.9, 'sine', 0.14, 220); }
+  function sWin() {
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.14, 0.3, 'triangle', 0.18); });
+    tone(130, 0, 1.3, 'sawtooth', 0.05, 520);
+  }
+
+  // ------------------------------------------------------------ the snake
+  var svg = $('stage');
+  var spine = el('path', { d: 'M70 690 L700 690 C790 690 790 530 700 530 L100 530 C10 530 10 370 100 370 L700 370 C790 370 790 210 700 210 L130 210', fill: 'none' });
+  svg.appendChild(spine);
+  var L = spine.getTotalLength();
+  var S0 = 60, S1 = L - 90;
+  function sPos(p) { return S0 + (S1 - S0) * p / N; }
+  function pt(l) { return spine.getPointAtLength(Math.max(0, Math.min(L, l))); }
+
+  (function drawSnake() {
+    var body = $('body'), dots = $('dots'), sp = (S1 - S0) / N, w = 46;
+    var d = spine.getAttribute('d');
+    body.appendChild(el('path', { d: 'M70 650 L70 730 L-6 690 Z', fill: '#2f7a2a', stroke: '#2f7a2a', 'stroke-width': 6, 'stroke-linejoin': 'round' }));
+    body.appendChild(el('path', { d: d, fill: 'none', stroke: '#2f7a2a', 'stroke-width': 90, 'stroke-linecap': 'butt', 'stroke-linejoin': 'round' }));
+    body.appendChild(el('path', { d: 'M70 656 L70 724 L2 690 Z', fill: '#5fb83a' }));
+    body.appendChild(el('path', { d: d, fill: 'none', stroke: '#5fb83a', 'stroke-width': 78, 'stroke-linecap': 'butt', 'stroke-linejoin': 'round' }));
+    body.appendChild(el('path', { d: d, fill: 'none', stroke: '#8fd65a', 'stroke-width': 44, 'stroke-linecap': 'round', 'stroke-dasharray': w + ' ' + (sp - w), 'stroke-dashoffset': -(S0 - w / 2) }));
+    for (var p = 0; p <= N; p++) {
+      var q = pt(sPos(p));
+      if (p % 5 === 0 && p > 0 && p < N) {
+        dots.appendChild(el('circle', { cx: q.x, cy: q.y, r: 17, fill: '#fff', opacity: 0.95 }));
+        var t = el('text', { x: q.x, y: q.y + 7, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#2f7a2a', 'font-family': 'Trebuchet MS, system-ui, sans-serif' });
+        t.textContent = p; dots.appendChild(t);
+      } else if (p > 0 && p < N) {
+        dots.appendChild(el('circle', { cx: q.x, cy: q.y, r: 6, fill: '#fff', opacity: 0.85 }));
+      }
+    }
+  })();
+
+  var HX = 130, HY = 210;
+  var mouth = $('mouth'), lids = svg.querySelectorAll('.lidHalf'), happies = svg.querySelectorAll('.lidHappy');
+  function setMouth(o) { mouth.setAttribute('rx', 4 + 20 * o); mouth.setAttribute('ry', 14 + 14 * o); mouth.setAttribute('cx', -108 + 4 * o); }
+  var mouthBase = 0;
+  function snakeFace(f) {
+    var i;
+    for (i = 0; i < lids.length; i++) { lids[i].setAttribute('display', f === 'smug' ? 'inline' : 'none'); }
+    for (i = 0; i < happies.length; i++) { happies[i].setAttribute('display', f === 'happy' ? 'inline' : 'none'); }
+    mouthBase = f === 'open' ? 1 : (f === 'win' ? 1 : 0);
+    setMouth(mouthBase);
+  }
+
+  // ----------------------------------------------------------- the monkey
+  var monkey = $('monkey'), mflip = $('mflip');
+  var facing = 1, pos = 0;
+  var faceIds = ['idle', 'glee', 'oh', 'hmm'];
+  function monkeyFace(f) { faceIds.forEach(function (n) { $('mf-' + n).setAttribute('display', n === f ? 'inline' : 'none'); }); }
+  function setPupils(dx) { var ps = svg.querySelectorAll('.mp'); for (var i = 0; i < ps.length; i++) { ps[i].setAttribute('transform', 'translate(' + dx + ' 0)'); } }
+  function place(p, lift, dir, tilt) {
+    var l = sPos(p), c = pt(l), dx = pt(l + 3).x - pt(l - 3).x;
+    if (Math.abs(dx) > 0.6) { facing = (dx > 0 ? 1 : -1) * (dir || 1); }
+    monkey.setAttribute('transform', 'translate(' + c.x.toFixed(1) + ' ' + (c.y - 30 - (lift || 0)).toFixed(1) + ')' + (tilt ? ' rotate(' + tilt.toFixed(1) + ' 0 -30)' : ''));
+    mflip.setAttribute('transform', 'scale(' + facing + ' 1)');
+    setPupils(facing * 2.2);
+  }
+
+  // -------------------------------------------------------------- tweens
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, reduced ? Math.min(ms, 150) : ms); }); }
+  function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function tween(ms, fn) {
+    if (reduced) { ms = Math.min(ms, 300); }
+    return new Promise(function (res) {
+      var t0 = performance.now();
+      function f(now) {
+        var t = Math.min(1, (now - t0) / ms);
+        fn(t);
+        if (t < 1) { requestAnimationFrame(f); } else { res(); }
+      }
+      requestAnimationFrame(f);
+    });
+  }
+  function glide(from, to, hop) {
+    var n = Math.abs(to - from), dir = to > from ? 1 : -1, last = -1;
+    return tween(Math.max(400, n * (hop ? 300 : 170)), function (t) {
+      var p = from + (to - from) * (hop ? t : ease(t)), u = Math.abs(p - from), lift = 0;
+      if (hop && !reduced) { lift = Math.sin(Math.PI * (u % 1)) * 30; }
+      var k = Math.floor(u + 1e-6);
+      if (k !== last && t > 0) { last = k; if (hop) { sHop(Math.round(p), dir); } }
+      place(p, lift, dir);
+    });
+  }
+  function wobble() {
+    return tween(700, function (t) { place(pos, 0, 1, reduced ? 0 : Math.sin(t * Math.PI * 6) * 9 * (1 - t)); });
+  }
+
+  function flyBanana() {
+    var g = $('bananaG'), x0 = 700, y0 = 20, x1 = HX - 120, y1 = HY;
+    g.setAttribute('display', 'inline');
+    return tween(1100, function (t) {
+      var e = ease(t), x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(Math.PI * e) * 120;
+      g.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (t * 540).toFixed(0) + ') scale(0.9)');
+      setMouth(Math.min(1, t * 3));
+    }).then(function () {
+      return tween(180, function (t) { g.setAttribute('transform', 'translate(' + x1 + ' ' + y1 + ') scale(' + (0.9 * (1 - t)).toFixed(2) + ')'); });
+    }).then(function () { g.setAttribute('display', 'none'); });
+  }
+  function chomp(times) {
+    var p = Promise.resolve();
+    for (var i = 0; i < times; i++) {
+      p = p.then(function () { sChomp(); return tween(170, function (t) { setMouth(1 - t); }); })
+           .then(function () { return tween(170, function (t) { setMouth(t); }); });
+    }
+    return p;
+  }
+  function sendLump(toPos) {
+    var g = $('lump'), a = L - 30, b = sPos(toPos);
+    g.setAttribute('display', 'inline');
+    return tween(1500, function (t) {
+      var c = pt(a + (b - a) * ease(t));
+      g.setAttribute('transform', 'translate(' + c.x.toFixed(1) + ' ' + c.y.toFixed(1) + ') scale(' + (1 - t * 0.5).toFixed(2) + ')');
+    }).then(function () { g.setAttribute('display', 'none'); });
+  }
+
+  // ---------------------------------------------------------------- party
+  var fx = $('fx'), cx = fx.getContext('2d'), parts = [], partyOn = false;
+  var BAN = (typeof Path2D === 'function') ? new Path2D('M-30 -14 C-24 22 12 38 42 20 C46 18 48 22 44 26 C14 50 -34 34 -40 -10 C-40 -16 -32 -18 -30 -14 Z') : null;
+  function party(ms) {
+    if (reduced) { return sleep(ms); }
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    fx.width = innerWidth * dpr; fx.height = innerHeight * dpr;
+    parts = [];
+    for (var i = 0; i < 70; i++) {
+      parts.push({ x: Math.random() * innerWidth, y: -Math.random() * innerHeight, vy: 2 + Math.random() * 3, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.15, s: 0.4 + Math.random() * 0.5, c: ['#ffd93b', '#ff5d83', '#6fd0ff', '#8fd65a'][i % 4], b: i % 3 === 0 });
+    }
+    partyOn = true;
+    var t0 = performance.now();
+    return new Promise(function (res) {
+      function f(now) {
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cx.clearRect(0, 0, innerWidth, innerHeight);
+        for (var i = 0; i < parts.length; i++) {
+          var p = parts[i]; p.y += p.vy; p.r += p.vr;
+          if (p.y > innerHeight + 30) { p.y = -30; p.x = Math.random() * innerWidth; }
+          cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.scale(p.s, p.s);
+          if (p.b && BAN) { cx.fillStyle = '#ffd93b'; cx.strokeStyle = '#c99a12'; cx.lineWidth = 4; cx.fill(BAN); cx.stroke(BAN); }
+          else { cx.fillStyle = p.c; cx.fillRect(-9, -5, 18, 10); }
+          cx.restore();
+        }
+        if (now - t0 < ms) { requestAnimationFrame(f); }
+        else { cx.clearRect(0, 0, innerWidth, innerHeight); partyOn = false; res(); }
+      }
+      requestAnimationFrame(f);
+    });
+  }
+
+  // ----------------------------------------------------------------- game
+  var state = 'ready';          // ready | listening | busy | won
+  var micBlocked = false;
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var rec = null, cancelled = false;
+  function micOn() { return S.mic && !!SR && !micBlocked; }
+
+  var wordEl = $('word'), heardEl = $('heard'), card = $('card');
+  var micB = $('mic'), yesB = $('yes'), noB = $('no'), againB = $('again');
+  function fit() {
+    wordEl.style.fontSize = '';
+    var max = card.clientWidth - 48, guard = 0;
+    while (wordEl.scrollWidth > max && guard++ < 40) {
+      wordEl.style.fontSize = (parseFloat(getComputedStyle(wordEl).fontSize) * 0.92) + 'px';
+    }
+  }
+  function controls() {
+    var won = state === 'won', mic = micOn();
+    micB.hidden = won || !mic; yesB.hidden = won || mic; noB.hidden = won || mic; againB.hidden = !won;
+    micB.className = 'big' + (state === 'listening' ? ' listen' : (state === 'busy' ? ' busy' : ' ready'));
+  }
+  function setState(s) { state = s; controls(); }
+  function showWord() {
+    current = pickWord();
+    wordEl.textContent = current; heardEl.textContent = ''; fit();
+  }
+
+  function shrug() {
+    monkeyFace('hmm'); sShrug();
+    return tween(600, function (t) { place(pos, 0, 1, reduced ? 0 : Math.sin(t * Math.PI * 2) * 7); }).then(function () { monkeyFace('idle'); setState('ready'); });
+  }
+
+  function playWrong() {
+    sWrong(); snakeFace('smug'); monkeyFace('glee');
+    var to = Math.min(N, pos + UP), from = pos;
+    return sleep(450).then(function () { return glide(from, to, true); }).then(function () { pos = to; return sleep(300); });
+  }
+  function playRight() {
+    sRight(); monkeyFace('oh'); snakeFace('open');
+    var from = pos, to = Math.max(0, pos - DOWN);
+    return flyBanana().then(function () { return chomp(2); }).then(function () {
+      snakeFace('happy');
+      var moves = [sendLump(to)];
+      if (to < from) { sSlide(); moves.push(glide(from, to, false)); } else { moves.push(wobble()); }
+      return Promise.all(moves);
+    }).then(function () { pos = to; return sleep(300); });
+  }
+  function win() {
+    monkeyFace('glee'); snakeFace('win'); sWin();
+    return party(4500).then(function () { snakeFace('idle'); setState('won'); });
+  }
+  function round(correct) {
+    setState('busy');
+    var p = correct ? playRight() : playWrong();
+    p.then(function () {
+      monkeyFace('idle'); if (pos < N) { snakeFace('idle'); }
+      if (pos >= N) { return win(); }
+      showWord(); setState('ready');
+    });
+  }
+
+  function judge(alts) {
+    if (S.heard) { heardEl.textContent = alts.length ? alts[0] : ''; }
+    round(matches(current, alts));
+  }
+
+  function listen() {
+    if (state === 'listening') { cancelled = true; try { rec.abort(); } catch (e) {} setState('ready'); return; }
+    if (state !== 'ready') { return; }
+    audio();
+    if (!micOn()) { return; }
+    var r = new SR(), done = false, guard;
+    rec = r; cancelled = false;
+    r.lang = 'en-GB'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
+    setState('listening'); sPing();
+    guard = setTimeout(function () { try { r.stop(); } catch (e) {} }, 7000);
+    r.onresult = function (ev) {
+      if (done || cancelled) { return; }
+      var alts = [];
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        for (var j = 0; j < ev.results[i].length; j++) { alts.push(ev.results[i][j].transcript); }
+      }
+      done = true; clearTimeout(guard);
+      try { r.stop(); } catch (e) {}
+      judge(alts);
+    };
+    r.onerror = function (ev) { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { micBlocked = true; } };
+    r.onend = function () {
+      clearTimeout(guard);
+      if (done || cancelled) { return; }
+      done = true;
+      if (micBlocked) { setState('ready'); } else { shrug(); }
+    };
+    try { r.start(); } catch (e) { clearTimeout(guard); setState('ready'); }
+  }
+  micB.addEventListener('click', listen);
+  yesB.addEventListener('click', function () { if (state === 'ready') { audio(); judge([current]); } });
+  noB.addEventListener('click', function () { if (state === 'ready') { audio(); judge(['hmm']); } });
+
+  function restart() {
+    if (rec) { cancelled = true; try { rec.abort(); } catch (e) {} }
+    setState('busy');
+    var from = pos;
+    snakeFace('idle'); monkeyFace('idle');
+    var p = from > 0 ? (sSlide(), glide(from, 0, false)) : Promise.resolve();
+    p.then(function () { pos = 0; seen = 0; decks = [[], [], []]; showWord(); setState('ready'); });
+  }
+  againB.addEventListener('click', function () { if (state === 'won') { restart(); } });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'listening') { cancelled = true; try { rec.abort(); } catch (e) {} setState('ready'); }
+  });
+  window.addEventListener('resize', fit);
+
+  // -------------------------------------------------------- parent panel
+  var parent = $('parent');
+  function syncPanel() {
+    $('swMic').setAttribute('aria-checked', String(S.mic));
+    $('swHeard').setAttribute('aria-checked', String(S.heard));
+    var ps = $('levels').children;
+    for (var i = 0; i < ps.length; i++) {
+      var on = ps[i].getAttribute('data-l') === String(S.level);
+      ps[i].setAttribute('aria-checked', String(on));
+      ps[i].firstChild.textContent = on ? '✓' : '';
+    }
+  }
+  function openParent() { if (state === 'listening') { listen(); } syncPanel(); parent.classList.add('on'); }
+  function closeParent() { parent.classList.remove('on'); controls(); }
+  $('swMic').addEventListener('click', function () { S.mic = !S.mic; if (S.mic) { micBlocked = false; } save(); syncPanel(); });
+  $('swHeard').addEventListener('click', function () { S.heard = !S.heard; save(); syncPanel(); });
+  $('levels').addEventListener('click', function (e) {
+    var b = e.target.closest('.pick'); if (!b) { return; }
+    S.level = b.getAttribute('data-l'); save(); syncPanel();
+    if (state === 'ready') { showWord(); }
+  });
+  $('restart').addEventListener('click', function () { closeParent(); if (state !== 'busy') { restart(); } });
+  $('closeP').addEventListener('click', closeParent);
+  parent.addEventListener('click', function (e) { if (e.target === parent) { closeParent(); } });
+  AdultGate.attach(openParent);
+
+  // ---------------------------------------------------------------- start
+  place(0, 0, 1);
+  monkeyFace('idle'); snakeFace('idle');
+  showWord(); controls();
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fit); }
+})();
+</script>
+</body>
+</html>

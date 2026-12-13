@@ -100,6 +100,15 @@ practising staying steady; it never fails anyone, and its rewards are for
 breathing, retrying and answering in the wind, never for speed. Every sound
 is synthesised.
 
+Wrong Reading (`games/wrong-reading/`) is a snake-only Snakes and Ladders
+parody: a word is shown, the child reads it aloud, and the browser's
+`SpeechRecognition` (en-GB, five alternatives) judges it. Wrong climbs
+three squares towards the head, right slides two down and the snake eats a
+banana; reaching the head wins. Matching is exact or a homophone
+(`SAME`). With no recogniser, or a refused microphone, it falls back to a
+grown-up's tick and cross, so it is never a dead end. Every sound is
+synthesised, with no speech.
+
 ## Maps
 
 Hoot's Postcards carries its own world: Natural Earth's 1:110m countries
