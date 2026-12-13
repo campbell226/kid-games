@@ -107,12 +107,12 @@ button:focus{outline:none}
 #film .dot{width:.55em;height:.55em;border-radius:50%;background:#fff;display:none;margin-left:-.1em}
 #film.on .dot{display:block;animation:rec 1.3s ease-in-out infinite}
 @keyframes rec{50%{opacity:.25}}
-#fc{position:absolute;inset:0;width:100%;height:100%;z-index:5;display:none;background:#000}
+#fc{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:5;display:none;background:#000}
 #stage.film #fc{display:block}
 #stage.film #lyrics,#stage.film #cast,#stage.film #sprites,#stage.film #hill,#stage.film #lights{opacity:0!important;pointer-events:none}
 #stage.film #count{display:none!important}
 body.filming #snow{opacity:0}
-#clips{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.5vh;padding:3vh 3vw;background:rgba(5,10,40,.94)}
+#clips{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.5vh;padding:3vh 3vw;background:rgba(5,10,40,.94)}
 #clips[hidden]{display:none}
 #clipsrow{display:flex;gap:2vw;flex-wrap:wrap;justify-content:center;align-items:flex-start}
 .clip{display:flex;flex-direction:column;align-items:center;gap:1vh;width:min(22vw,34vh * var(--ar,.5625))}
@@ -282,11 +282,12 @@ body.filming #snow{opacity:0}
       <button class="big" id="songs" aria-label="Songs" style="background:#3b6fd4;box-shadow:0 .2em 0 #264a95"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Songs</button>
     </div>
   </div>
+</section>
+
   <div id="clips" hidden>
     <div id="clipsrow"></div>
     <button class="big g" id="clipsok" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
   </div>
-</section>
 
 <!-- One song per "=" line: Title|style|key|bpm|progression|hero.  Then twelve lines:
      verse one (4), chorus (4), verse two (4).  The chorus is sung again at the end. -->
@@ -2278,7 +2279,7 @@ function playSong(i, mode, seek) {
   pump();
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   try { if (navigator.wakeLock) { navigator.wakeLock.request('screen').then(function (w) { wake = w; }, function () {}); } } catch (e) {}
-  try { history.replaceState(null, '', '#song=' + (i + 1)); } catch (e) {}
+  try { history.state && history.state.ck ? history.replaceState({ ck: 1 }, '', '#song=' + (i + 1)) : history.pushState({ ck: 1 }, '', '#song=' + (i + 1)); } catch (e) {}
 }
 function stopSong() {
   clearInterval(timer); timer = 0;
@@ -2323,10 +2324,10 @@ function randomOther(i) {
 }
 function toMenu() {
   hardStop();
-  Film.discard(); Film.close();
+  Film.leave(); Film.close();
   stage.hidden = true; $('menu').hidden = false;
   stage.classList.remove('over', 'paused');
-  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  try { history.state && history.state.ck ? history.back() : history.replaceState(null, '', location.pathname); } catch (e) {}
   refreshSung();
   var f = document.querySelector('.card.last') || document.querySelector('.card');
   if (f) { f.focus(); }
@@ -2379,7 +2380,9 @@ Film.arm = function () {
   Film.discard();
   if (!(Film.on && Film.stream && ctx && recDest && Film.stream.getVideoTracks().length)) { return; }
   var cv = $('fc'), portrait = window.innerHeight > window.innerWidth;
-  Film.W = cv.width = portrait ? 720 : 1280; Film.H = cv.height = portrait ? 1280 : 720;
+  var ar = window.innerWidth / Math.max(1, window.innerHeight), ev = function (n) { return Math.round(n / 2) * 2; };
+  if (portrait) { Film.W = 720; Film.H = ev(Math.min(1600, 720 / ar)); } else { Film.H = 720; Film.W = ev(Math.min(1600, 720 * ar)); }
+  cv.width = Film.W; cv.height = Film.H;
   Film.g = cv.getContext('2d');
   Film.pick();
   var tracks = [cv.captureStream(30).getVideoTracks()[0], recDest.stream.getAudioTracks()[0]];
@@ -2399,12 +2402,12 @@ Film.begin = function (sec) {
   var old = Film.rec, chunks = [], r;
   var opts = { videoBitsPerSecond: 4000000 }; if (Film.mime) { opts.mimeType = Film.mime; }
   try { r = new MediaRecorder(Film.out, opts); } catch (e) { try { r = new MediaRecorder(Film.out); } catch (e2) { Film.live = false; return; } }
-  r._sec = sec;
+  r._sec = sec; r._t0 = performance.now();
   r.ondataavailable = function (e) { if (e.data && e.data.size) { chunks.push(e.data); } };
   Film.pending++;
   r.onstop = function () {
     Film.pending--;
-    if (chunks.length && !r._drop) {
+    if (chunks.length && !r._drop && !(r._partial && performance.now() - r._t0 < 1500)) {
       Film.clips.push({ sec: r._sec, blob: new Blob(chunks, { type: (r.mimeType || Film.mime || 'video/webm').split(';')[0] }), W: Film.W, H: Film.H, title: Film.title });
     }
     if (Film.ended && Film.pending === 0) { Film.show(); }
@@ -2427,6 +2430,16 @@ Film.end = function () {
   Film.ended = true;
   var r = Film.rec; Film.rec = null;
   if (r && r.state !== 'inactive') { r.stop(); } else if (Film.pending === 0) { Film.show(); }
+};
+Film.leave = function () {
+  /* backing out part way keeps what was filmed: finished sections and the one in progress */
+  if (Film.live && !Film.ended && (Film.rec || Film.clips.length)) {
+    Film.ended = true;
+    var r = Film.rec; Film.rec = null;
+    if (r && r.state !== 'inactive') { r._partial = true; r.stop(); } else if (Film.pending === 0) { Film.show(); }
+    if (Film.micSrc) { try { Film.micSrc.disconnect(); } catch (e) {} Film.micSrc = null; }
+    stage.classList.remove('film'); document.body.classList.remove('filming');
+  } else { Film.discard(); }
 };
 Film.discard = function () {
   var r = Film.rec; Film.rec = null;
@@ -2650,6 +2663,8 @@ $('songs').addEventListener('click', toMenu);
 $('pause').addEventListener('click', togglePause);
 $('again').addEventListener('click', function () { var i = cur.i, m = cur.mode; hardStop(); startSong(i, m); });
 $('next').addEventListener('click', goNext);
+
+window.addEventListener('popstate', function () { if (!stage.hidden) { toMenu(); } });
 
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && ctx && cur && ctx.state === 'running' && !stage.classList.contains('over')) { ctx.suspend(); stage.classList.add('paused'); Film.hold(true); }
