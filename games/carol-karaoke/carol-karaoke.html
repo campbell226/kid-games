@@ -2355,7 +2355,7 @@ function randomOther(i) {
 }
 function toMenu() {
   hardStop();
-  Film.leave(); Film.close();
+  Film.leave(); if (!Film.on) { Film.close(); }
   stage.hidden = true; $('menu').hidden = false;
   stage.classList.remove('over', 'paused');
   try { history.state && history.state.ck ? history.back() : history.replaceState(null, '', location.pathname); } catch (e) {}
@@ -2817,7 +2817,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest ? e.t
 $('film').addEventListener('click', function () {
   Film.setOn(!Film.on);
   /* ask for the camera now, while a finger has just touched; the lamp goes out again until a song starts */
-  if (Film.on) { Film.open().then(function (ok) { if (ok && !$('menu').hidden) { Film.close(); } }); }
+  if (Film.on) { Film.open(); }
 });
 $('clipsshare').addEventListener('click', function () { Film.go(); });
 $('clipsok').addEventListener('click', function () { $('clips').hidden = true; var nx = $('next'); if (nx) { nx.focus(); } });
