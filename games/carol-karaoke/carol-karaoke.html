@@ -47,6 +47,14 @@ button:focus{outline:none}
 .rb svg{width:56%;height:56%}
 #back{left:2vw;top:9vh}
 #pause{right:2vw;top:9vh}
+#filmbtn{right:2vw;top:calc(9vh + clamp(56px,7vw,110px) + 1.6vh)}
+#filmbtn[hidden]{display:none}
+#stage.film #filmbtn,#stage.over #filmbtn{display:none}
+#filmask{position:absolute;inset:0;z-index:12;display:flex;align-items:center;justify-content:center;background:rgba(5,10,40,.78)}
+#filmask[hidden]{display:none}
+#filmask .row{display:flex;gap:4vw}
+#filmask .big{flex-direction:column;border-radius:1.2em;padding:.8em 1.2em;gap:.3em;font-size:clamp(20px,2.4vw,40px)}
+#filmask .big svg{width:2.4em;height:2.4em}
 #pause .pl{display:none}
 #stage.paused #pause .pa{display:none}
 #stage.paused #pause .pl{display:block}
@@ -280,6 +288,13 @@ body.filming #snow{opacity:0}
   <div id="lights"></div>
   <button class="rb" id="back" aria-label="Songs"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
   <button class="rb" id="pause" aria-label="Pause"><svg class="pa" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg><svg class="pl" viewBox="0 0 24 24" fill="#fff"><path d="M7 4l13 8-13 8z"/></svg></button>
+  <button class="rb" id="filmbtn" aria-label="Film me" hidden><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/></svg></button>
+  <div id="filmask" hidden>
+    <div class="row">
+      <button class="big g" id="fmyes" aria-label="Film from the start"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 3v5h5"/></svg></button>
+      <button class="big" id="fmno" aria-label="Carry on"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    </div>
+  </div>
   <div id="lyrics"><div id="bauble"></div></div>
   <div id="count"><i>1</i><i>2</i><i>3</i><i>4</i></div>
   <div id="sprites"></div>
@@ -2354,7 +2369,7 @@ function randomOther(i) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function toMenu() {
-  hardStop();
+  hardStop(); filmAsk(false);
   Film.leave(); if (!Film.on) { Film.close(); }
   stage.hidden = true; $('menu').hidden = false;
   stage.classList.remove('over', 'paused');
@@ -2821,6 +2836,26 @@ $('film').addEventListener('click', function () {
 });
 $('clipsshare').addEventListener('click', function () { Film.go(); });
 $('clipsok').addEventListener('click', function () { $('clips').hidden = true; var nx = $('next'); if (nx) { nx.focus(); } });
+$('filmbtn').hidden = !Film.can;
+function filmAsk(on) {
+  $('filmask').hidden = !on;
+  if (on) { setTimeout(function () { $('fmyes').focus(); }, 30); }
+}
+$('filmbtn').addEventListener('click', function () {
+  if (!cur || stage.classList.contains('over')) { return; }
+  if (ctx && ctx.state === 'running') { ctx.suspend(); stage.classList.add('paused'); }
+  filmAsk(true);
+});
+$('fmno').addEventListener('click', function () {
+  filmAsk(false);
+  if (ctx && ctx.state === 'suspended') { ctx.resume(); stage.classList.remove('paused'); }
+});
+$('fmyes').addEventListener('click', function () {
+  filmAsk(false);
+  if (!cur) { return; }
+  var i = cur.i, m = cur.mode;
+  hardStop(); Film.setOn(true); startSong(i, m);
+});
 $('back').addEventListener('click', toMenu);
 $('songs').addEventListener('click', toMenu);
 $('pause').addEventListener('click', togglePause);
@@ -2838,7 +2873,7 @@ function navList() {
   var inMenu = !$('menu').hidden;
   if (inMenu) { return Array.prototype.slice.call(document.querySelectorAll('#menu .tm')).filter(function (x) { return x.offsetParent; }).concat([$('shuf'), $('all')], $('film').hidden ? [] : [$('film')], Array.prototype.slice.call(grid.children)); }
   if (stage.classList.contains('over')) { return [$('again'), $('next'), $('songs')]; }
-  return [$('back'), $('pause')];
+  return $('filmbtn').hidden ? [$('back'), $('pause')] : [$('back'), $('pause'), $('filmbtn')];
 }
 function colsOf() {
   var c = grid.children, top = c[0].offsetTop, n = 0;
@@ -2857,6 +2892,12 @@ document.addEventListener('keydown', function (e) {
     else if (k === 'ArrowUp') { to = at < HC ? at : (at - cols < HC ? Math.min(HC - 1, Math.floor((at - HC) / cols * HC)) : at - cols); }
     if (to >= 0 && to < list.length) { list[to].focus(); try { list[to].scrollIntoView({ block: 'center', behavior: RM ? 'auto' : 'smooth' }); } catch (x) {} e.preventDefault(); }
     return;
+  }
+  if (!$('filmask').hidden) {
+    if (k === 'Escape' || k === 'Backspace') { $('fmno').click(); }
+    else if (k === 'ArrowRight' || k === 'ArrowLeft') { (document.activeElement === $('fmyes') ? $('fmno') : $('fmyes')).focus(); }
+    else if (k === 'Enter' || k === ' ') { return; }
+    e.preventDefault(); return;
   }
   if (!$('clips').hidden) { if (k === 'Escape' || k === 'Backspace') { $('clips').hidden = true; e.preventDefault(); } return; }
   if (stage.classList.contains('over')) {
