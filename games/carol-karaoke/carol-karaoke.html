@@ -1816,7 +1816,7 @@ function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { return; }
-  ctx = offline || new AC();
+  ctx = offline || (Film.on ? new AC({ latencyHint: 'playback' }) : new AC());
   var comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
   master = ctx.createGain(); master.gain.value = 0.85;
@@ -2056,7 +2056,7 @@ function playStep(bar, st, t) {
 
 function pump() {
   if (!cur || !ctx) { return; }
-  var S = cur.S, ahead = ctx.currentTime + 0.22;
+  var S = cur.S, ahead = ctx.currentTime + (Film.live && !Film.ended ? 0.9 : 0.22);
   while (cur.next < cur.total && cur.t0 + cur.next * cur.stepDur < ahead) {
     var t = cur.t0 + cur.next * cur.stepDur;
     if (t >= ctx.currentTime - 0.02) { playStep(Math.floor(cur.next / S.steps), cur.next % S.steps, t); }
@@ -2196,7 +2196,8 @@ function frame() {
   if (!cur || !ctx) { return; }
   var S = cur.S, st = ctx.currentTime - cur.t0, spb = cur.spb, bpb = S.bpb, LB = 2 * bpb;
   var beat = st / spb, bf = ((beat % 1) + 1) % 1;
-  if (!RM) {
+  var lean = Film.live && !Film.ended;
+  if (!RM && !lean) {
     for (var i = 0; i < 3; i++) {
       var amp = i === 1 ? 4.5 : 4, ph = i === 1 ? 0 : (i === 0 ? 0.5 : 0.25);
       var f2 = (((beat + ph) % 1) + 1) % 1, h = Math.abs(Math.sin(Math.PI * f2));
@@ -2207,13 +2208,13 @@ function frame() {
   var introBeats = cur.intro * bpb, toStart = introBeats - beat;
   var L = toStart > 0 ? -1 : Math.floor((beat - introBeats) / LB);
   if (L >= 16) { finish(); return; }
+  if (lean) { Film.tick(L, toStart, bpb, L < 0 ? -toStart : beat - introBeats - L * LB, LB); return; }
   if (cur.shown !== L) { cur.shown = L; setLineWords(L); }
   var tl = L < 0 ? -toStart : beat - introBeats - L * LB;
   var pos;
   if (L < 0) { pos = RM ? 0 : -0.55 + 0.55 * sm((2 - toStart) / 2); }
   else { pos = L + ((RM || L >= 15) ? 0 : sm((tl - (LB - 1.6)) / 1.2)); }
   layoutLines(pos);
-  Film.tick(L, toStart, bpb, tl, LB);
 
   /* the 1-2-3-4 only for the last bar of the intro */
   var counting = L < 0 && toStart <= bpb;
@@ -2368,7 +2369,7 @@ function togglePause() {
 var Film = {
   can: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream),
   on: false, stream: null, video: null, live: false, ended: false,
-  rec: null, sec: -1, pending: 0, clips: [], mime: '', ext: 'webm', W: 0, H: 0, g: null, out: null, micSrc: null
+  rec: null, lastDraw: 0, ff: '', sec: -1, pending: 0, clips: [], mime: '', ext: 'webm', W: 0, H: 0, g: null, out: null, micSrc: null
 };
 Film.pick = function () {
   var L = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -2524,6 +2525,9 @@ Film.tick = function (L, toStart, bpb, tl, LB) {
   if (!Film.live || Film.ended) { return; }
   var want = L < 0 ? (toStart <= bpb ? 0 : -1) : (L >> 2);
   if (want >= 0 && want !== Film.sec) { Film.begin(want); }
+  var now = performance.now();
+  if (now - Film.lastDraw < 30) { return; }
+  Film.lastDraw = now;
   Film.level();
   Film.draw(L, toStart, bpb, tl);
 };
@@ -2649,7 +2653,7 @@ Film.send = function (blob, label, title, btn) {
   fin(true);
 };
 Film.draw = function (L, toStart, bpb, tl) {
-  var g = Film.g, W = Film.W, H = Film.H, v = Film.video, ff = getComputedStyle(document.body).fontFamily;
+  var g = Film.g, W = Film.W, H = Film.H, v = Film.video, ff = Film.ff || (Film.ff = getComputedStyle(document.body).fontFamily);
   g.fillStyle = '#0b1d4a'; g.fillRect(0, 0, W, H);
   if (v && v.videoWidth) {
     var s = Math.max(W / v.videoWidth, H / v.videoHeight), dw = v.videoWidth * s, dh = v.videoHeight * s;
@@ -2704,8 +2708,12 @@ Film.draw = function (L, toStart, bpb, tl) {
   var nTop = nRows ? bottom - nRows.length * nfs * lh : bottom;
   if (nRows) { put(nRows, nTop, nfs, null, 0.75); }
   var cRows = rows(line.words, fs), cTop = nTop - H * 0.03 - cRows.length * fs * lh;
-  var ws = L >= 0 ? cur.W[L] : null;
-  var pos = put(cRows, cTop, fs, function (i) { var p = ws && ws[i] ? parseFloat(ws[i]._p) : 0; return p > 0 ? p / 100 : 0; }, 1);
+  var nw = line.words.length;
+  var pos = put(cRows, cTop, fs, function (i) {
+    if (L < 0) { return 0; }
+    var s0 = line.starts[i], e0 = i + 1 < nw ? line.starts[i + 1] : 2 * bpb - 0.6;
+    return Math.max(0, Math.min(1, (tl - s0) / (e0 - s0)));
+  }, 1);
 
   /* bauble above the word being sung */
   var counting = L < 0 && toStart <= bpb, a = 0;
@@ -2769,6 +2777,7 @@ function snowTick(ts) {
   flakes.forEach(function (f) { f.y += f.v * dt; f.w += dt; f.x += Math.sin(f.w) * 0.01 * dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } });
   bits.forEach(function (b) { b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.vr * dt; });
   bits = bits.filter(function (b) { return b.y < H + 30; });
+  if (document.body.classList.contains('filming')) { return; }
   drawSnow();
 }
 function confetti() {
