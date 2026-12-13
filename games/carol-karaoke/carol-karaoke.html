@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Carol Karaoke</title>
+<style>
+:root{--gold:#ffd24a;--red:#e8433d;--green:#2f9e5b;--ink:#0b1633}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--ink);color:#fff;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus{outline:none}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+
+/* ---------- menu ---------- */
+#menu{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;z-index:2;background:linear-gradient(180deg,#0b1d4a 0%,#1d3f7a 60%,#2d5a96 100%);padding:2.2vh 3vw 6vh}
+#menu[hidden]{display:none}
+.top{display:flex;align-items:center;gap:2vw;flex-wrap:wrap;margin:0 0 2.4vh}
+.logo{display:flex;align-items:center;gap:1.4vw;flex:1 1 auto;min-width:0}
+.logo svg{width:clamp(48px,6vw,96px);height:clamp(48px,6vw,96px);flex:none}
+.logo h1{margin:0;font-size:clamp(30px,5.2vw,86px);line-height:1;letter-spacing:.01em;color:#fff;text-shadow:0 .05em 0 #b32c2c,0 .1em .2em rgba(0,0,0,.4)}
+.logo h1 b{color:var(--gold)}
+.big{display:flex;align-items:center;gap:.7em;padding:.55em 1.1em .55em .8em;border-radius:999px;font-size:clamp(20px,2.4vw,40px);font-weight:700;background:#e8433d;box-shadow:0 .2em 0 #9b2a26;transition:transform .12s}
+.big.g{background:#2f9e5b;box-shadow:0 .2em 0 #1d6a3a}
+.big svg{width:1.5em;height:1.5em}
+.big:focus,.big:hover,.rb:focus,.rb:hover{transform:scale(1.08);outline:.18em solid var(--gold);outline-offset:.1em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(150px,16vw,300px),1fr));gap:1.6vw}
+.card{position:relative;display:flex;flex-direction:column;align-items:center;gap:.5em;padding:.7em .6em .8em;border-radius:1.2em;background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.07));box-shadow:0 .3em 0 rgba(0,0,0,.28);font-size:clamp(14px,1.45vw,26px);font-weight:700;text-align:center;line-height:1.15;transition:transform .12s,background .12s;min-height:14.5em}
+.card:focus,.card:hover{transform:scale(1.07);background:linear-gradient(180deg,rgba(255,225,120,.5),rgba(255,255,255,.14));outline:.2em solid var(--gold);outline-offset:.1em;z-index:3}
+.card .art{width:100%;aspect-ratio:1/1;max-height:9em;border-radius:.9em;display:grid;place-items:center;overflow:hidden}
+.card .art svg{width:82%;height:82%;filter:drop-shadow(0 .15em .1em rgba(0,0,0,.3))}
+.card .no{position:absolute;left:.5em;top:.4em;font-size:.8em;opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.card .st{position:absolute;right:.4em;top:.3em;width:1.6em;height:1.6em;display:none}
+.card.sung .st{display:block}
+.card .t{padding:0 .2em;flex:1;display:flex;align-items:center}
+
+/* ---------- stage ---------- */
+#stage{position:fixed;inset:0;z-index:2;overflow:hidden;background:linear-gradient(180deg,var(--s1,#0b1d4a),var(--s2,#27528f))}
+#stage[hidden]{display:none}
+#hill{position:absolute;left:-10%;right:-10%;bottom:-14vh;height:34vh;background:radial-gradient(ellipse at 50% 0,#fff 0,#e6f0ff 55%,#c9dcf6 100%);border-radius:50% 50% 0 0/100% 100% 0 0;box-shadow:0 -1vh 3vh rgba(255,255,255,.25)}
+#lights{position:absolute;left:0;right:0;top:0;height:7vh;display:flex;justify-content:space-around;align-items:flex-start;padding:0 2vw;pointer-events:none}
+#lights:before{content:"";position:absolute;left:0;right:0;top:1.2vh;height:2px;background:#1b2a1b;opacity:.8}
+#lights i{position:relative;margin-top:1.4vh;width:2.3vw;height:3.2vw;max-width:34px;max-height:48px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:#445;opacity:.55;transition:opacity .2s,box-shadow .2s}
+#lights i.on{opacity:1;box-shadow:0 0 1.4vw .3vw currentColor}
+#lights i.now{transform:scale(1.25)}
+.rb{position:absolute;z-index:6;width:clamp(56px,7vw,110px);height:clamp(56px,7vw,110px);border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;transition:transform .12s;font-size:16px}
+.rb svg{width:56%;height:56%}
+#back{left:2vw;top:9vh}
+#pause{right:2vw;top:9vh}
+#pause .pl{display:none}
+#stage.paused #pause .pa{display:none}
+#stage.paused #pause .pl{display:block}
+#lyrics{position:absolute;left:5vw;right:5vw;top:14vh;height:54vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-radius:2vw;background:rgba(5,10,40,.42);padding:1vh 2vw}
+.ln{width:100%;line-height:1.18;font-weight:800;text-shadow:0 .06em .12em rgba(0,0,0,.55);transition:opacity .25s}
+.ln.p{font-size:min(3.3vw,5.2vh);opacity:.4;min-height:1.2em}
+.ln.c{font-size:min(6vw,9.2vh);margin:.75em 0 .2em;min-height:2.36em;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 .32em}
+.ln.n{font-size:min(4vw,6.4vh);opacity:.72}
+.ln.n2{font-size:min(3vw,4.8vh);opacity:.4}
+.ln.chorus.c{color:#ffe9a0}
+.w{position:relative;display:inline-block;color:#fff;white-space:nowrap}
+.w:after{content:attr(data-t);position:absolute;left:0;top:0;width:var(--p,0%);overflow:hidden;white-space:nowrap;color:var(--gold);text-shadow:0 .06em .12em rgba(0,0,0,.55)}
+.chorus .w:after{color:#ff7a5c}
+#bauble{position:absolute;left:0;top:0;width:min(4vw,7vh);height:min(4vw,7vh);margin:-.2em 0 0 calc(min(4vw,7vh)/-2);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#ff8e87 22%,#e8433d 55%,#8c1f1b 100%);box-shadow:0 .4vh 1.2vh rgba(0,0,0,.4);z-index:4;pointer-events:none;will-change:transform}
+#bauble:before{content:"";position:absolute;left:35%;top:-16%;width:30%;height:22%;border-radius:2px;background:#e9c46a}
+#count{position:absolute;left:0;right:0;top:14vh;height:54vh;display:none;align-items:flex-start;justify-content:center;gap:2.4vw;pointer-events:none;z-index:5;padding-top:1.4vh}
+#stage.counting #count{display:flex}
+#count i{font-style:normal;width:min(8vw,13vh);height:min(8vw,13vh);border-radius:50%;display:grid;place-items:center;font-size:min(5vw,8vh);font-weight:800;background:rgba(255,255,255,.25);color:#fff;transition:transform .1s,background .1s}
+#count i.on{background:var(--gold);color:#7a2a12;transform:scale(1.3)}
+#cast{position:absolute;left:0;right:0;bottom:0;height:30vh;pointer-events:none;z-index:3}
+#cast svg{position:absolute;bottom:1vh;transform-origin:50% 100%;filter:drop-shadow(0 .8vh .5vh rgba(0,0,0,.28))}
+#cast .cl{left:12vw;width:min(17vw,26vh);height:min(17vw,26vh)}
+#cast .cm{left:50%;margin-left:min(-11vw,-16vh);width:min(22vw,32vh);height:min(22vw,32vh);bottom:1vh}
+#cast .cr{right:12vw;width:min(17vw,26vh);height:min(17vw,26vh)}
+#done{position:absolute;inset:0;z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:5vh;background:rgba(5,10,40,.55)}
+#stage.over #done{display:flex}
+#stage.over #lyrics,#stage.over #count{opacity:0}
+#done .row{display:flex;gap:3vw}
+#done .stars{width:min(22vw,30vh);height:min(22vw,30vh);animation:pop .8s ease-out both}
+@keyframes pop{0%{transform:scale(.2) rotate(-30deg)}70%{transform:scale(1.15) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+#done .big{flex-direction:column;border-radius:1.2em;padding:.7em 1.1em;gap:.3em;font-size:clamp(20px,2.4vw,40px)}
+#done .big svg{width:2.2em;height:2.2em}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+@media (max-aspect-ratio:1/1){
+  #lyrics{top:16vh;height:50vh}
+  .ln.c{font-size:min(9vw,8vh)}
+  .ln.n{font-size:min(5.4vw,5vh)}.ln.p{font-size:min(4.4vw,4vh)}.ln.n2{font-size:min(4vw,3.6vh)}
+  #cast .cl{left:2vw}#cast .cr{right:2vw}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="h-snowman" viewBox="0 0 100 100">
+<circle cx="50" cy="77" r="22" fill="#fff" stroke="#b7cbe6" stroke-width="2.5"/>
+<circle cx="50" cy="50" r="16" fill="#fff" stroke="#b7cbe6" stroke-width="2.5"/>
+<path d="M36 52 L10 38 M64 52 L90 38 M20 43 L14 33 M80 43 L86 33" stroke="#6b4a2b" stroke-width="3" stroke-linecap="round"/>
+<circle cx="50" cy="28" r="13" fill="#fff" stroke="#b7cbe6" stroke-width="2.5"/>
+<rect x="38" y="6" width="24" height="14" rx="2" fill="#222"/><rect x="33" y="17" width="34" height="5" rx="2.5" fill="#222"/><rect x="38" y="14" width="24" height="3" fill="#e8433d"/>
+<circle cx="45" cy="27" r="1.9" fill="#222"/><circle cx="55" cy="27" r="1.9" fill="#222"/>
+<path d="M50 30 L64 33 L50 35 Z" fill="#f08a24"/>
+<path d="M44 36 Q50 40 56 36" stroke="#222" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M37 40 Q50 48 63 40 L63 46 Q50 54 37 46 Z" fill="#e8433d"/>
+<circle cx="50" cy="62" r="2.2" fill="#222"/><circle cx="50" cy="73" r="2.2" fill="#222"/><circle cx="50" cy="84" r="2.2" fill="#222"/>
+</symbol>
+<symbol id="h-elf" viewBox="0 0 100 100">
+<path d="M30 96 L34 62 Q50 54 66 62 L70 96 Z" fill="#2f9e5b"/><rect x="31" y="76" width="38" height="6" fill="#7a4a1c"/><rect x="46" y="75" width="8" height="8" rx="1" fill="#ffd24a"/>
+<circle cx="50" cy="44" r="19" fill="#ffd9b3"/>
+<path d="M32 42 L16 34 L30 52 Z M68 42 L84 34 L70 52 Z" fill="#ffd9b3"/>
+<path d="M30 36 Q50 6 70 36 Q50 28 30 36 Z" fill="#e8433d"/><path d="M62 24 Q86 10 90 30" stroke="#e8433d" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="90" cy="31" r="5" fill="#ffd24a"/>
+<circle cx="43" cy="44" r="2.8" fill="#222"/><circle cx="57" cy="44" r="2.8" fill="#222"/><circle cx="42" cy="43" r="1" fill="#fff"/><circle cx="56" cy="43" r="1" fill="#fff"/>
+<path d="M42 53 Q50 61 58 53" stroke="#a23" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="37" cy="51" r="3.5" fill="#ff9d8f" opacity=".7"/><circle cx="63" cy="51" r="3.5" fill="#ff9d8f" opacity=".7"/>
+</symbol>
+<symbol id="h-reindeer" viewBox="0 0 100 100">
+<path d="M34 34 L26 10 M26 18 L15 16 M30 26 L18 28 M66 34 L74 10 M74 18 L85 16 M70 26 L82 28" stroke="#7b4a22" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+<ellipse cx="20" cy="46" rx="11" ry="6" transform="rotate(-25 20 46)" fill="#a8692e"/><ellipse cx="80" cy="46" rx="11" ry="6" transform="rotate(25 80 46)" fill="#a8692e"/>
+<ellipse cx="50" cy="58" rx="26" ry="29" fill="#b9772f"/>
+<ellipse cx="50" cy="75" rx="17" ry="13" fill="#e8c9a0"/>
+<circle cx="50" cy="70" r="8.5" fill="#e8332e"/><circle cx="47" cy="67" r="2.4" fill="#fff" opacity=".7"/>
+<circle cx="39" cy="52" r="4" fill="#222"/><circle cx="61" cy="52" r="4" fill="#222"/><circle cx="40" cy="51" r="1.3" fill="#fff"/><circle cx="62" cy="51" r="1.3" fill="#fff"/>
+<path d="M43 82 Q50 88 57 82" stroke="#5a2f10" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="h-santa" viewBox="0 0 100 100">
+<path d="M24 38 Q50 -6 76 38 Z" fill="#e8433d"/><circle cx="52" cy="6" r="7" fill="#fff"/><rect x="22" y="33" width="56" height="12" rx="6" fill="#fff"/>
+<circle cx="50" cy="52" r="19" fill="#ffd2ad"/>
+<path d="M28 52 Q24 92 50 96 Q76 92 72 52 Q62 62 50 62 Q38 62 28 52 Z" fill="#fff"/>
+<path d="M38 60 Q50 54 62 60 Q50 68 38 60 Z" fill="#fff" stroke="#dde" stroke-width="1.5"/>
+<circle cx="50" cy="55" r="4.4" fill="#f4a08a"/>
+<circle cx="42" cy="49" r="2.7" fill="#222"/><circle cx="58" cy="49" r="2.7" fill="#222"/><circle cx="41" cy="48" r="1" fill="#fff"/><circle cx="57" cy="48" r="1" fill="#fff"/>
+<path d="M44 76 Q50 82 56 76" stroke="#b33" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="h-penguin" viewBox="0 0 100 100">
+<ellipse cx="50" cy="56" rx="30" ry="39" fill="#26324a"/>
+<ellipse cx="50" cy="64" rx="19" ry="28" fill="#fff"/>
+<path d="M22 50 Q8 64 16 78 Q26 66 28 56 Z M78 50 Q92 64 84 78 Q74 66 72 56 Z" fill="#1c2638"/>
+<circle cx="41" cy="38" r="5.5" fill="#fff"/><circle cx="59" cy="38" r="5.5" fill="#fff"/><circle cx="42" cy="39" r="2.8" fill="#222"/><circle cx="58" cy="39" r="2.8" fill="#222"/>
+<path d="M42 46 L58 46 L50 56 Z" fill="#f4a722"/>
+<path d="M28 58 Q50 70 72 58 L72 66 Q50 78 28 66 Z" fill="#e8433d"/>
+<path d="M30 92 Q38 100 46 92 Z M54 92 Q62 100 70 92 Z" fill="#f4a722"/>
+</symbol>
+<symbol id="h-robin" viewBox="0 0 100 100">
+<ellipse cx="50" cy="56" rx="34" ry="32" fill="#9a6a3c"/>
+<path d="M50 40 Q22 44 24 70 Q50 92 76 70 Q78 44 50 40 Z" fill="#e8433d"/>
+<circle cx="50" cy="38" r="22" fill="#9a6a3c"/>
+<path d="M32 44 Q50 62 68 44 Q60 32 50 32 Q40 32 32 44 Z" fill="#e8433d"/>
+<circle cx="42" cy="33" r="4" fill="#222"/><circle cx="58" cy="33" r="4" fill="#222"/><circle cx="43" cy="32" r="1.3" fill="#fff"/><circle cx="59" cy="32" r="1.3" fill="#fff"/>
+<path d="M45 40 L55 40 L50 49 Z" fill="#f4a722"/>
+<path d="M42 90 L42 98 M58 90 L58 98 M36 98 L48 98 M52 98 L64 98" stroke="#7a4a1c" stroke-width="3" stroke-linecap="round"/>
+<path d="M78 56 Q96 56 94 40 Q84 52 76 50 Z" fill="#7d5530"/>
+</symbol>
+<symbol id="h-pudding" viewBox="0 0 100 100">
+<path d="M10 92 Q10 30 50 30 Q90 30 90 92 Z" fill="#5a3320"/>
+<path d="M14 54 Q14 28 50 28 Q86 28 86 54 Q78 44 70 56 Q62 42 54 58 Q44 40 36 56 Q26 42 14 54 Z" fill="#fff"/>
+<path d="M44 30 Q50 6 62 16 Q56 22 50 30 Z M52 28 Q70 6 80 22 Q64 24 52 28 Z" fill="#2f9e5b" stroke="#1d6a3a" stroke-width="1.5"/>
+<circle cx="48" cy="26" r="5" fill="#e8433d"/><circle cx="58" cy="24" r="4.5" fill="#e8433d"/>
+<circle cx="38" cy="68" r="4.4" fill="#fff"/><circle cx="62" cy="68" r="4.4" fill="#fff"/><circle cx="39" cy="69" r="2.4" fill="#222"/><circle cx="61" cy="69" r="2.4" fill="#222"/>
+<path d="M40 80 Q50 90 60 80" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="h-tree" viewBox="0 0 100 100">
+<rect x="43" y="82" width="14" height="14" fill="#7a4a1c"/>
+<path d="M50 26 L82 58 L68 58 L90 84 L10 84 L32 58 L18 58 Z" fill="#2f9e5b" stroke="#1d6a3a" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M50 4 L55 18 L70 18 L58 27 L63 41 L50 33 L37 41 L42 27 L30 18 L45 18 Z" fill="#ffd24a" stroke="#c99a12" stroke-width="1.5" transform="translate(0 -2) scale(1 .9) translate(0 4)"/>
+<circle cx="34" cy="76" r="4" fill="#e8433d"/><circle cx="66" cy="72" r="4" fill="#4a90e2"/><circle cx="52" cy="62" r="4" fill="#ffd24a"/><circle cx="44" cy="46" r="3.5" fill="#e8433d"/>
+<circle cx="43" cy="68" r="2.6" fill="#222"/><circle cx="57" cy="68" r="2.6" fill="#222"/><path d="M45 74 Q50 79 55 74" stroke="#222" stroke-width="2" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="h-present" viewBox="0 0 100 100">
+<rect x="14" y="40" width="72" height="54" rx="4" fill="#e8433d" stroke="#9b2a26" stroke-width="2.5"/>
+<rect x="10" y="30" width="80" height="16" rx="4" fill="#f0605a" stroke="#9b2a26" stroke-width="2.5"/>
+<rect x="43" y="30" width="14" height="64" fill="#ffd24a"/>
+<path d="M50 30 Q24 -2 30 22 Q34 32 50 30 Z M50 30 Q76 -2 70 22 Q66 32 50 30 Z" fill="#ffd24a" stroke="#c99a12" stroke-width="2"/>
+<circle cx="31" cy="66" r="4" fill="#fff"/><circle cx="69" cy="66" r="4" fill="#fff"/><circle cx="32" cy="67" r="2.3" fill="#222"/><circle cx="68" cy="67" r="2.3" fill="#222"/>
+<path d="M34 78 Q50 90 66 78" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="h-star" viewBox="0 0 100 100">
+<path d="M50 6 L62 36 L94 38 L69 58 L78 90 L50 72 L22 90 L31 58 L6 38 L38 36 Z" fill="#ffd24a" stroke="#d9a21b" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="41" cy="46" r="3.6" fill="#222"/><circle cx="59" cy="46" r="3.6" fill="#222"/><circle cx="42" cy="45" r="1.2" fill="#fff"/><circle cx="60" cy="45" r="1.2" fill="#fff"/>
+<path d="M42 58 Q50 67 58 58" stroke="#a23" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="34" cy="55" r="3.6" fill="#ff9d8f" opacity=".7"/><circle cx="66" cy="55" r="3.6" fill="#ff9d8f" opacity=".7"/>
+</symbol>
+<symbol id="h-sprout" viewBox="0 0 100 100">
+<circle cx="50" cy="54" r="38" fill="#7cc242" stroke="#4e8a22" stroke-width="3"/>
+<path d="M50 16 Q40 54 50 92 M20 38 Q42 56 30 84 M80 38 Q58 56 70 84" stroke="#5aa02c" stroke-width="3" fill="none" opacity=".7"/>
+<path d="M38 18 Q50 4 64 18 Q50 24 38 18 Z" fill="#a8dc6e" stroke="#4e8a22" stroke-width="2"/>
+<circle cx="38" cy="50" r="6" fill="#fff"/><circle cx="62" cy="50" r="6" fill="#fff"/><circle cx="39" cy="51" r="3.2" fill="#222"/><circle cx="61" cy="51" r="3.2" fill="#222"/>
+<path d="M38 66 Q50 80 62 66 Z" fill="#7a1f2c"/>
+</symbol>
+<symbol id="h-gingerbread" viewBox="0 0 100 100">
+<path d="M50 8 C64 8 68 20 62 30 C74 28 92 30 92 42 C92 52 76 52 68 54 C72 66 86 80 80 90 C74 96 60 84 50 76 C40 84 26 96 20 90 C14 80 28 66 32 54 C24 52 8 52 8 42 C8 30 26 28 38 30 C32 20 36 8 50 8 Z" fill="#b8742f" stroke="#8b5320" stroke-width="2.5"/>
+<path d="M14 42 Q22 36 30 42 M70 42 Q78 36 86 42 M30 82 Q36 86 40 80 M60 80 Q64 86 70 82" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="43" cy="22" r="2.8" fill="#222"/><circle cx="57" cy="22" r="2.8" fill="#222"/>
+<path d="M44 29 Q50 35 56 29" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="4" fill="#e8433d"/><circle cx="50" cy="60" r="4" fill="#2f9e5b"/>
+</symbol>
+<symbol id="i-star" viewBox="0 0 100 100"><path d="M50 6 L62 36 L94 38 L69 58 L78 90 L50 72 L22 90 L31 58 L6 38 L38 36 Z" fill="#ffd24a" stroke="#d9a21b" stroke-width="3" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<canvas id="snow"></canvas>
+
+<main id="menu">
+  <div class="top">
+    <div class="logo">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-star"/></svg>
+      <h1>Carol <b>Karaoke</b></h1>
+    </div>
+    <button class="big" id="shuf" aria-label="Shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c6 0 6 10 12 10h2M3 17h4c2 0 3.4-1.3 4.4-3M13 8.6C14 7.6 15.4 7 17 7h4"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>Shuffle</button>
+    <button class="big g" id="all" aria-label="Play all"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4l14 8-14 8z"/></svg>Play all</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<section id="stage" hidden>
+  <div id="hill"></div>
+  <div id="lights"></div>
+  <button class="rb" id="back" aria-label="Songs"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
+  <button class="rb" id="pause" aria-label="Pause"><svg class="pa" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg><svg class="pl" viewBox="0 0 24 24" fill="#fff"><path d="M7 4l13 8-13 8z"/></svg></button>
+  <div id="lyrics">
+    <div class="ln p" id="lp"></div>
+    <div class="ln c" id="lc"></div>
+    <div class="ln n" id="l1"></div>
+    <div class="ln n2" id="l2"></div>
+    <div id="bauble"></div>
+  </div>
+  <div id="count"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+  <div id="cast">
+    <svg class="cl" viewBox="0 0 100 100"><use href="#h-elf"/></svg>
+    <svg class="cm" viewBox="0 0 100 100"><use href="#h-snowman"/></svg>
+    <svg class="cr" viewBox="0 0 100 100"><use href="#h-reindeer"/></svg>
+  </div>
+  <div id="done">
+    <svg class="stars" viewBox="0 0 100 100"><use href="#i-star"/></svg>
+    <div class="row">
+      <button class="big" id="again" aria-label="Again"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 3v5h5"/></svg>Again</button>
+      <button class="big g" id="next" aria-label="Next song"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 4l12 8-12 8zM18 4h3v16h-3z"/></svg>Next</button>
+      <button class="big" id="songs" aria-label="Songs" style="background:#3b6fd4;box-shadow:0 .2em 0 #264a95"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Songs</button>
+    </div>
+  </div>
+</section>
+
+<!-- One song per "=" line: Title|style|key|bpm|progression|hero.  Then twelve lines:
+     verse one (4), chorus (4), verse two (4).  The chorus is sung again at the end. -->
+<script id="songs-data" type="text/plain">
+=The Sprout Disco|disco|G|116|2|sprout
+A sprout rolled off the dinner plate
+It wiggled to the door
+It put on shiny dancing shoes
+And boogied round the floor
+Sprout, sprout, do the sprout disco
+Spin on your little green toe
+Wiggle and jiggle, round we go
+Dancing in the Christmas snow
+The turkey clapped its crispy wings
+The gravy gave a cheer
+The pudding spun around so fast
+It said, oh dear, oh dear
+
+=Mr Snowman Rocks|rock|E|120|2|snowman
+Mr Snowman found a stick of ice
+He thought it was a guitar
+He strummed it on the roof so loud
+They heard him from afar
+Rock on, rock on, Mr Snowman
+Shake your carrot nose and toes
+Rock on, rock on, Mr Snowman
+Play till the morning glows
+The elves all came to clap along
+The reindeer stamped their feet
+He played one last enormous chord
+And took a bow, so sweet
+
+=Sleepy Little Star|lullaby|F|66|1|star
+Little star above the hill
+Shining down on me
+You have watched the whole night long
+Over land and sea
+Sleepy star, sleepy star
+Close your twinkly eyes
+Sleepy star, sleepy star
+Dream beneath the skies
+Little star, I wave goodnight
+Tucked up safe and warm
+Santa's sleigh will fly right by
+Past the sleeping farm
+
+=The Great Pudding Waltz|waltz|D|96|0|pudding
+Round the pudding goes
+Dressed in holly leaves
+Sailing to the table
+Past the Christmas trees
+Turn, turn, turn the pudding
+Slice it, one by one
+Turn, turn, turn the pudding
+Custard on the run
+Gran sets fire to it
+Blue flames dance and glow
+Everybody cheers
+Hip hooray, hello
+
+=Reindeer Polka|polka|C|124|4|reindeer
+Eight little reindeer in a row
+Stamping on the snow
+Hop to the left and hop to the right
+Dancing through the night
+Hey, hey, reindeer polka
+Kick your hooves up high
+Hey, hey, reindeer polka
+Jump up to the sky
+Round and round the chimney pots
+Faster, faster, go
+Santa's in the sleigh and laughing
+Shouting, Ho ho ho
+
+=Penguin on the Roof|swing|Bb|104|5|penguin
+A penguin came to visit
+On a very snowy night
+He slid across the rooftop
+In a scarf of red and white
+Slip and slide, penguin on the roof
+Wobble, wobble, what a goof
+Slip and slide, penguin on the roof
+Cool as ice, and that's the proof
+He waved at all the chimneys
+Left a fish in every shoe
+Then he slid down the drainpipe
+Said, Merry Christmas to you
+
+=Elf March|march|C|104|0|elf
+Left, right, left, right, little elves
+Marching round the shelves
+Hats of green and bells of gold
+Doing as we're told
+We are the elves, hear us sing
+Making every single thing
+Left, right, left, right, stamp, stamp, stamp
+Under the workshop lamp
+Hammers go tap, tap, tap
+Paintbrushes go slap, slap
+Wrap it up and tie it tight
+Ready for the night
+
+=Jingle in My Wellies|jingle|G|114|0|snowman
+I put my wellies on today
+And stomped out in the snow
+They jingled with a little bell
+Wherever I would go
+Jingle, jingle, in my wellies
+Splashing through the snow
+Jingle, jingle, in my wellies
+Off we go, go, go
+The puddle froze right under me
+I slid along the lane
+Then I jingled right back home
+And did it all again
+
+=Robin on the Gate|lullaby|A|68|1|robin
+A robin sits upon the gate
+With a chest of red
+He sings a song to the snowy hills
+Before we go to bed
+Little robin, sing to me
+Quiet as can be
+Little robin, sing to me
+Underneath the tree
+Frost is on the window pane
+Stars are all awake
+Hush now, little robin friend
+Dream until daybreak
+
+=Wrapping Paper Rock|rock|A|122|2|present
+There's paper on the table
+There's paper on the cat
+There's tape stuck to my elbow
+And my brother's wearing that
+Wrap it, wrap it, wrap it up
+Stick it down with tape
+Wrap it, wrap it, wrap it up
+Hide the funny shape
+I wrapped a sock inside a box
+Inside a bigger box
+Then I wrapped the box in paper
+And it looks like lots of socks
+
+=A Stocking Full of Socks|jingle|D|112|1|present
+I hung my stocking up last night
+Beside the fireplace
+I hoped for sweets and toys and games
+And a smile on my face
+Socks, socks, a stocking full of socks
+Stripy ones and spotty ones and green
+Socks, socks, a stocking full of socks
+The best socks I have seen
+There's an orange in the bottom
+And a coin that's gold
+But the socks are warm and cosy
+When the weather's cold
+
+=Santa's Snowy Sat Nav|disco|F|116|3|santa
+Santa typed the street name
+In his sat nav on the sleigh
+It said, turn left at the moon
+And go straight on the Milky Way
+Sleigh, sleigh, follow the sat nav
+Chimney on the right
+Turn around when possible
+Hurry, it's Christmas night
+Rudolph took a short cut
+Round the back of Mars
+The sat nav said recalculating
+Underneath the stars
+
+=Dancing Tree Waltz|waltz|G|92|1|tree
+Standing in the hall
+Branches stretched out wide
+Twinkle, twinkle lights
+Baubles all inside
+Sway, sway, Christmas tree
+Dance for us tonight
+Sway, sway, Christmas tree
+Shining, soft and bright
+Tinsel in your hair
+Star upon your head
+All the family sing
+Before we go to bed
+
+=Gingerbread Run|march|D|108|0|gingerbread
+Gingerbread, gingerbread, off the tray
+He jumped right out and ran away
+Past the toaster, past the cat
+Past the fruit bowl, past the mat
+Run, run, as fast as you can
+You can't catch me, I'm the gingerbread man
+Run, run, as fast as you can
+Out the back door in the sun
+He hid inside the biscuit tin
+And pulled the lid on tight
+Then Mum came in and shook the tin
+And gave him such a fright
+
+=Cracker Joke Polka|polka|F|126|0|santa
+I pulled a cracker with my gran
+It went a great big bang
+Out fell a hat, a joke, a toy
+And a small plastic fang
+Ha ha ha, cracker joke polka
+What do you call a snowman in July
+Ha ha ha, cracker joke polka
+A puddle, oh my, oh my
+I put the crown upon my head
+It slipped down to my nose
+Gran said you look so splendid
+From your head down to your toes
+
+=Snowflake Lullaby|lullaby|C|64|0|star
+One by one the snowflakes fall
+Soft upon the ground
+Every one a tiny star
+Without a single sound
+Snowflake, snowflake, floating down
+Cover up the town
+Snowflake, snowflake, floating down
+Wearing a white gown
+Cosy in my bed I lie
+Watching through the glass
+Watching all the winter come
+Watching the snow pass
+
+=Grandad's Paper Hat|swing|F|108|5|santa
+Grandad's got a paper hat
+It's purple and it's blue
+It slides down over one eye
+And he laughs, wouldn't you
+Paper hat, paper hat
+Purple, blue and flat
+Paper hat, paper hat
+Grandad's wearing that
+He fell asleep beside the fire
+The hat slid off his head
+The dog picked up the paper crown
+And now the dog's in bed
+
+=The Reindeer With a Cold|rock|A|126|0|reindeer
+The reindeer had a very bad cold
+His nose was red and sore
+He sneezed so hard that Santa's hat
+Went flying through the door
+Atishoo, atishoo
+What's a reindeer to do
+Atishoo, atishoo
+He's got the Christmas flu
+The elves brought tea and tissues
+Santa brought some toast
+The reindeer felt much better
+And he flew along the coast
+
+=Mince Pie Moon|lullaby|G|68|1|star
+The moon is like a mince pie
+Round and golden bright
+It sits up in the velvet sky
+And shines across the night
+Mince pie moon, mince pie moon
+Hold the world in your light
+Mince pie moon, mince pie moon
+Wish me a good night
+Santa takes a bite of you
+And he leaves the crumbs
+Then he flies right up the sky
+While the whole house hums
+
+=Boxing Day Bounce|jingle|C|120|2|elf
+It's the day after Christmas
+And there's wrapping paper round
+I'm bouncing on the sofa
+There are toys all over the ground
+Bounce, bounce, Boxing Day bounce
+Up and down the hall
+Bounce, bounce, Boxing Day bounce
+Having a ball
+We went to see our cousins
+And we ate up all the cheese
+We had the biggest party
+Even grandad did a sneeze
+
+=Angel Wings Waltz|waltz|C|90|1|star
+Angel in the sky
+Wings of silver light
+Dancing round the stars
+On this holy night
+Float, float, little angel
+Float above the town
+Float, float, little angel
+Softly drifting down
+Sing to every house
+Sing to every door
+Peace and love and joy
+Now and evermore
+
+=Santa Gets Stuck|polka|D|122|2|santa
+Santa went down the chimney
+It was a tiny one
+He wiggled and he jiggled
+And he thought, this isn't fun
+Stuck, stuck, Santa's stuck
+What a bit of bad luck
+Stuck, stuck, Santa's stuck
+Someone give a tug
+Dad pulled one arm, Mum pulled the other
+Out he came with a pop
+Santa landed on the rug
+He laughed and could not stop
+
+=Mum's Tinsel Tangle|disco|E|118|4|present
+Mum got tangled in the tinsel
+Round and round she spun
+It wrapped around her shoulder
+And she shouted, this is fun
+Tinsel, tinsel, wrapped around
+Mum is Christmas bound
+Tinsel, tinsel, wrapped around
+Shining on the ground
+Dad came running in to help
+And he got wrapped up too
+Then the dog came wagging in
+And joined the tinsel crew
+
+=Cat in the Christmas Tree|swing|C|106|5|tree
+The cat climbed up the Christmas tree
+As quick as she could go
+She sat upon the highest branch
+And looked at us below
+Meow, meow, cat in the tree
+Where's the cat, can you see
+Meow, meow, cat in the tree
+Silly as can be
+She batted at a bauble
+And she knocked it to the floor
+Then she looked at us and said
+I wasn't doing that before
+
+=Sleigh Bell Ring|jingle|Bb|116|1|reindeer
+Ring, ring, hear the sleigh bell ring
+Somewhere far away
+Ring, ring, hear the sleigh bell ring
+Santa's on his way
+Ring a ding, ring a ding, ding
+Hear the bells go ring
+Ring a ding, ring a ding, ding
+Listen to them sing
+Over rooftops, over trees
+Over town and hill
+Ring, ring, hear the sleigh bell ring
+Whenever it is still
+
+=Snow Day Dance|disco|A|118|1|snowman
+The school is shut, the snow is deep
+I'm in my woolly hat
+I'm running out to build a man
+And a snow dog and a cat
+Snow day, snow day, dance away
+Stomp it down and slide
+Snow day, snow day, dance away
+Everybody's outside
+We made a snowy castle
+With a tower at each end
+Then the sun came out and melted
+All the walls, my friend
+
+=Present Shake|rock|D|124|3|present
+There's a present under the tree
+With a label saying me
+I give it a little shake
+What on earth could it be
+Shake, shake, shake the present
+Is it big or small
+Shake, shake, shake the present
+Is it a bouncy ball
+It rattles when I shake it
+It rolls across the floor
+Mum says leave it, darling
+You can't shake it any more
+
+=The Elf Choir Is Out of Tune|march|F|104|0|elf
+The elves were in the choir
+They practised every day
+But every single one of them
+Sang in a different way
+La la la, la la, no no no
+Which note do we go
+La la la, la la, no no no
+Louder than the snow
+The big one sang too high
+The small one sang too low
+The conductor held his ears
+And said, off we go
+
+=Count the Days Waltz|waltz|A|94|0|star
+Open up a door
+One more sleep to go
+Chocolate in the box
+Won't be long, you know
+One, two, three, four, five
+Counting every day
+Six, seven, eight, nine, ten
+Christmas isn't far away
+Twenty-one, twenty-two
+Twenty-three, twenty-four
+Santa's on his way
+Knocking at the door
+
+=The Lazy Snowflake|lullaby|D|64|0|star
+Every snowflake falls so fast
+But one is much too slow
+She floats and twirls and turns about
+And lands where she may go
+Lazy snowflake, take your time
+There's no need to rush
+Lazy snowflake, take your time
+Hush now, hush, hush
+She settled on a window sill
+She settled on a nose
+She settled on the robin's wing
+And fell asleep, who knows
+
+=Turkey Trot|polka|G|128|0|pudding
+The turkey on the table
+Said, I'd rather be outside
+He hopped right off the platter
+And he took the door in stride
+Trot, trot, turkey trot
+He's running very hot
+Trot, trot, turkey trot
+Catch him if you can, or not
+He ran along the garden
+He ran up on the shed
+Then he saw the sprouts and shouted
+I'll go back to bed instead
+
+=North Pole Postman|jingle|F|116|1|penguin
+The postman at the North Pole
+Wears a hat of green
+He carries every letter
+That a child has ever seen
+Letters, letters, letters, letters
+Piled up to the sky
+Letters, letters, letters, letters
+Hurry, hurry by
+He sorted them in reindeer sacks
+He sorted them in rows
+Then he waved and flew away
+Wherever Santa goes
+
+=The Star on Top|waltz|C|96|1|star
+Climb upon the stool
+Reach up with a hand
+Place the star up high
+Now the tree looks grand
+Shining, shining star
+Gold upon the tree
+Shining, shining star
+Winking down at me
+When the lights go out
+In the sleepy night
+You will glow and glow
+With your golden light
+
+=Candy Cane Cha Cha|disco|C|114|2|gingerbread
+A candy cane was standing
+In a mug of cocoa hot
+It twirled around the marshmallows
+And stirred the whole big pot
+Cane, cane, candy cane cha cha
+Stripy red and white
+Cane, cane, candy cane cha cha
+Dancing in the light
+It spun around the whipped cream
+It leaned and took a sip
+Then it licked its minty top
+And did a double flip
+
+=Mistletoe Mix-Up|swing|G|110|5|robin
+Under the mistletoe
+Dad kissed the dog
+Mum kissed the cat
+And Gran kissed the log
+What a mix-up, what a mix-up
+Grandpa kissed the door
+What a mix-up, what a mix-up
+Then he kissed the floor
+My sister kissed the sofa
+My brother kissed his hat
+The postman kissed the letterbox
+And that was that
+
+=Santa's Day Off|jingle|E|116|0|santa
+It's the day after Christmas
+Santa's got his feet up high
+He's wearing fluffy slippers
+And he's watching the sky go by
+Day off, day off, Santa's got a day off
+Reading in his chair
+Day off, day off, Santa's got a day off
+Not a single care
+Mrs Claus made him a sandwich
+The reindeer all had a snooze
+The elves went off to the seaside
+And they took their swimming shoes
+
+=The Quiet Stable|lullaby|Em|64|0|star
+In the stable, soft and still
+A baby lies asleep
+Cows and donkeys, hay and straw
+Silence, calm and deep
+Hush now, hush now, do not wake
+Hush, the stars are bright
+Hush now, hush now, do not wake
+Peace on earth tonight
+Shepherds came across the hill
+Kings from far away
+All to see the little child
+Sleeping in the hay
+
+=Big Red Boots|march|G|106|0|santa
+Stomp, stomp, big red boots
+Marching up the lane
+Stomp, stomp, big red boots
+Over the snow again
+Big boots, big boots, left and right
+Marching through the night
+Big boots, big boots, left and right
+Shining in the light
+The snow goes crunch beneath my feet
+The stars all gleam above
+I'm marching home to hot chocolate
+And everyone I love
+
+=The Elf Who Couldn't Wrap|rock|E|122|3|elf
+There was an elf called Pip
+Who couldn't wrap a thing
+He used the tape and ribbons
+And a very stringy string
+Wrap, wrap, wrap it up, Pip
+Tape the paper tight
+Wrap, wrap, wrap it up, Pip
+Make it look all right
+The presents all looked lumpy
+Like potatoes in a sack
+But the children loved them anyway
+And Pip got a pat on the back
+
+=Chimney Squeeze|polka|A|126|2|santa
+Down the chimney, down we go
+Squeeze it in, squeeze it so
+Elbows tucked and tummy in
+Slide down, slide down, down we spin
+Squeeze, squeeze, chimney squeeze
+Wriggle with a sneeze
+Squeeze, squeeze, chimney squeeze
+Pop out like a breeze
+There's soot upon my beard
+There's soot upon my nose
+There's soot on every present
+And on every toe
+
+=Cosy Pyjamas|lullaby|Bb|66|1|penguin
+Pyjamas with the penguins
+Pyjamas with the stars
+Pyjamas with the reindeer
+Pyjamas with the cars
+Cosy, cosy, cosy
+Snug and warm and tight
+Cosy, cosy, cosy
+Snuggle up and say goodnight
+A mug of milk, a biscuit
+A story at the end
+Then Dad turns off the lamp
+And sleeps beside my bed
+
+=Snowball Fight|rock|C|126|0|snowman
+I made a snowball in my hand
+It was round and white
+I threw it at my brother
+And he threw it back, what a sight
+Fight, fight, snowball fight
+Duck down to the left and right
+Fight, fight, snowball fight
+Throw it with all your might
+Then Dad came out and threw one
+It landed on Mum's hat
+And she threw one back at him
+And that was that
+
+=Christmas Morning Run|jingle|A|118|3|reindeer
+I woke up very early
+And I tiptoed down the stairs
+The tree was lit and glowing
+And there were presents everywhere
+Run, run, Christmas morning run
+Wake up everyone
+Run, run, Christmas morning run
+This is lots of fun
+Mum was in her dressing gown
+Dad was in his socks
+My little sister wore a crown
+And hid inside a box
+
+=Penguin Parade|march|Bb|102|0|penguin
+Waddle, waddle, penguins in a line
+Everything is fine
+Waddle, waddle, down the icy hill
+Not a penguin still
+Flap your flippers, one, two, three
+Flap them merrily
+Waddle, waddle, down the icy hill
+Splash into the sea
+Fish for supper, fish for lunch
+Fish for the whole bunch
+Then they slide back home to bed
+Fishy, full and fed
+
+=Pudding on Fire|swing|D|106|5|pudding
+Light the pudding, light the pudding
+Watch the little flames
+Blue and green and orange glow
+Lighting up our names
+Fire, fire, pudding on fire
+Watch the blue flames climb
+Fire, fire, pudding on fire
+Every year, same time
+Dad carried it with oven gloves
+Gran turned out the light
+It looked just like a tiny moon
+Glowing in the night
+
+=Sparkle Sparkle Tree|waltz|D|94|0|tree
+Sparkle, sparkle tree
+Standing in the light
+Every little bauble
+Shining very bright
+Red and gold and blue
+Silver stars and green
+It's the loveliest tree
+That we have ever seen
+Fairy lights go blink
+Tinsel twirls around
+Presents at your feet
+Softly, no sound
+
+=Gifts for Gran|waltz|F|90|0|present
+I made a gift for Gran
+Out of clay and glue
+It's a funny shaped bowl
+Painted red and blue
+Gran said, what a lovely thing
+I'll keep it by my bed
+She put her biscuits in it
+And she kept it by her head
+Ribbons round the box
+A bow upon the lid
+Gran gave me a cuddle
+And the biggest hug she did
+
+=Reindeer Training|disco|G|116|2|reindeer
+Reindeer training, one, two, three
+Jump up high, then bend your knee
+Run on the spot with your antlers up
+Don't spill the cocoa in your cup
+Train, train, reindeer train
+Run through snow and run through rain
+Train, train, reindeer train
+Fly across the plain
+Rudolph holds the clipboard
+Blitzen blows his whistle
+Cupid does the stretches
+And Donner eats a thistle
+
+=Hot Chocolate Hug|lullaby|Dm|66|1|pudding
+A mug of hot chocolate
+With marshmallows on top
+It warms my hands and tummy
+It never wants to stop
+Hot chocolate hug
+Warm and sweet and deep
+Hot chocolate hug
+Helps me go to sleep
+The snow is falling quietly
+The window's frosted white
+I snuggle with the blanket
+And I say goodnight
+
+=Dancing Brussels|polka|Bb|130|0|sprout
+The Brussels sprouts were dancing
+On the Christmas plate
+They spun and twirled and hopped about
+Even though it was late
+Hop, hop, Brussels sprouts
+Do a little twist and shout
+Hop, hop, Brussels sprouts
+Nobody can doubt
+The carrots joined the party
+The parsnips did a spin
+The gravy made a fountain
+And the roasties joined right in
+
+=Carol Singers at the Door|jingle|C|116|0|santa
+Knock, knock, who's at the door
+Carol singers, three or four
+Wrapped in scarves and woolly hats
+Singing songs and stamping mats
+Sing, sing, sing a carol
+Round the street and down the lane
+Sing, sing, sing a carol
+Sing it all again
+We gave them mince pies on a plate
+And they sang till it was late
+Then they waved and said goodbye
+Underneath the starry sky
+
+=Dad's Terrible Jumper|swing|F|108|5|reindeer
+Dad has got a Christmas jumper
+With a reindeer on the front
+The nose is made of red wool
+And it lights up with a grunt
+Blink, blink, Dad's jumper
+It flashes on and off
+Blink, blink, Dad's jumper
+Every time he coughs
+We can see him from the garden
+We can see him from the moon
+He's the brightest man in Britain
+Shining in the living room
+
+=Snow Angels|waltz|G|92|1|snowman
+Lie down in the snow
+Spread your arms out wide
+Swing your arms and legs
+Make a wing each side
+Snow angel, snow angel
+Lying on the ground
+Snow angel, snow angel
+Without a single sound
+Jump up, there you are
+Look what you have made
+An angel in the snow
+Where you gently laid
+
+=The Hedgehog Sleeps|lullaby|A|64|0|robin
+Hedgehog, hedgehog, in the leaves
+Curled up in a ball
+Dreaming of the springtime
+And the hoglet, small
+Sleep, sleep, little one
+Under the winter sky
+Sleep, sleep, little one
+Time to say goodbye
+The frost will paint the garden
+The snow will lie so deep
+But you will stay all cosy
+And be fast asleep
+
+=Polar Bear Party|disco|D|116|2|penguin
+The polar bear threw a party
+On the ice up north
+He invited all the seals
+And the walrus came forth
+Party, party, polar bear
+Dancing in the air
+Party, party, polar bear
+Everyone is there
+They had fish and ice cream
+They had cake that's white
+They danced until the northern lights
+Painted all the night
+
+=Toy Soldier Parade|march|Bb|108|0|gingerbread
+Tin soldier, tin soldier
+Standing by the door
+Tin soldier, tin soldier
+Marching round the floor
+Rat-a-tat, rat-a-tat, hear the drum
+Rat-a-tat, here we come
+Rat-a-tat, rat-a-tat, hear the drum
+Marching, everyone
+Out into the garden
+Over the frosty lawn
+Marching till the morning
+And the break of dawn
+
+=Hurry Up, Santa|rock|G|128|0|santa
+Santa, Santa, hurry up
+The night is getting late
+The children are all fast asleep
+And the sleigh is by the gate
+Hurry up, hurry up, Santa
+Fly across the sky
+Hurry up, hurry up, Santa
+Wave to us as you fly by
+A mince pie on the table
+A carrot for each deer
+A glass of milk beside the tree
+To say that you were here
+
+=Little Donkey Slow|lullaby|Em|64|1|reindeer
+Little donkey, slow and steady
+Carrying her on your back
+Walking down the dusty road
+Along the winding track
+Slowly, slowly, little donkey
+Slowly, don't be late
+Slowly, slowly, little donkey
+Soon you'll reach the gate
+Stars are shining overhead
+Lamps glow in the town
+Little donkey, take your rest
+Lay your burden down
+
+=Christmas Pudding Wobble|polka|E|126|0|pudding
+The pudding on the table
+Began to shake and shake
+It wobbled to the left and right
+Just like a wobbly cake
+Wobble, wobble, pudding wobble
+Wobble, wobble, wobble
+Wobble, wobble, pudding wobble
+Everybody, wobble
+It wobbled to the edge
+It wobbled to the floor
+It rolled around the kitchen
+And it rolled out of the door
+
+=Winter Wellies Waltz|waltz|D|96|2|penguin
+Puddle in the lane
+Splash, splash, splash
+Boots go in the mud
+Splash, splash, splash
+Winter wellies, winter wellies
+Spinning round and round
+Winter wellies, winter wellies
+Stomping on the ground
+Red ones, blue ones, green
+Yellow, pink and gold
+Wellies by the door
+Warm when it is cold
+
+=Santa Takes the Train|jingle|D|118|3|santa
+The sleigh had a puncture
+The reindeer had the flu
+So Santa took the train
+With a sack of toys for you
+Choo choo, clickety clack
+Down the railway track
+Choo choo, clickety clack
+Santa's on the track
+The guard said, ticket please
+Santa gave a wink
+The train went through a tunnel
+And Santa had a drink
+
+=Gingerbread House|waltz|F|90|0|gingerbread
+Build a little house
+Out of gingerbread
+Icing on the roof
+Sweets upon the shed
+Gingerbread house, gingerbread house
+Sweet as sweet can be
+Gingerbread house, gingerbread house
+Come and live with me
+Windows made of sugar glass
+Chimney made of cream
+It's the sweetest little house
+That we have ever seen
+
+=Mrs Claus's Cookies|swing|Bb|110|5|pudding
+Mrs Claus is baking cookies
+In the North Pole kitchen light
+She's got flour on her nose
+And she's smiling with delight
+Bake, bake, bake the cookies
+Cinnamon and spice
+Bake, bake, bake the cookies
+Santa thinks they're nice
+The elves have all come running
+For the smell of ginger and sweet
+Santa takes the biggest one
+And they all sit down to eat
+
+=Frosty Window|lullaby|F|64|1|snowman
+Jack Frost came in the night
+And he painted on my pane
+Ferns and swirls and snowflakes
+Tiny silver rain
+Frosty window, frosty window
+Draw me what you see
+Frosty window, frosty window
+Paint a Christmas tree
+In the morning I'll look out
+At the garden, white and bright
+And I'll thank old Jack Frost
+For the beauty of the night
+
+=Sledging Down the Hill|rock|A|126|2|snowman
+Up the hill we climbed so high
+Sledge behind us, sky so grey
+Down we go, we're going fast
+Hold on tight, hip hooray
+Whee, whee, sledging down the hill
+Whee, whee, what a thrill
+Whee, whee, sledging down the hill
+Faster, faster still
+We hit a bump and flew up high
+We landed in the snow
+We laughed so loud the robins flew
+Right off the branch below
+
+=Ten Little Reindeer|polka|G|112|0|reindeer
+Ten little reindeer in a line
+Nine little reindeer, ready to shine
+Eight little reindeer stamp in the snow
+Seven little reindeer, off they go
+Count them, count them, as they fly
+Count them, count them, in the sky
+Count them, count them, as they go
+Count them, ho ho ho
+Six little reindeer, flying through the night
+Five little reindeer, shining very bright
+Four little, three little, two little too
+One little reindeer says, I'm here for you
+
+=My Snowman Has a Hat|jingle|E|114|0|snowman
+My snowman has a hat
+It's black and rather tall
+He has a carrot nose
+And a smile for us all
+Snowman, snowman, standing tall
+Snowman, snowman, don't you fall
+Snowman, snowman, standing tall
+You're the best of all
+I gave him my red scarf
+To keep his neck warm
+And a smile made of pebbles
+Through every storm
+
+=A Present for the Dog|disco|C|114|3|present
+I wrapped a bone for Rover
+In a bright and shiny bow
+He tore it open quickly
+And wagged his tail, hello
+Bark, bark, a present for the dog
+Tail is wagging fast
+Bark, bark, a present for the dog
+The best gift he has had
+He chewed the bow and ribbon
+He rolled upon the floor
+Then he grinned and begged me
+For a little bit more
+
+=Midnight Reindeer|lullaby|Am|64|0|reindeer
+Midnight, midnight, hear the bells
+Ringing in the sky
+Midnight, midnight, hear the hooves
+Passing softly by
+Sleep, sleep, little one
+Santa's coming near
+Sleep, sleep, little one
+Nothing is to fear
+Chimney, chimney, soot and sack
+Presents by the tree
+Then the hooves go clip and clop
+Back across the sea
+
+=Sleighride Swing|swing|C|112|5|santa
+Swing, swing, go the sleigh bells
+Swing, swing, go the sleigh
+Swing, swing, over the hilltops
+Swing, swing, far away
+Swing it, swing it, swing it
+Santa's got the beat
+Swing it, swing it, swing it
+Tapping with his feet
+The reindeer swing their antlers
+The sleigh goes swish and swing
+The stars go twinkle, twinkle
+Hear the whole sky sing
+
+=Snowman Waltz|waltz|C|92|1|snowman
+Turn, turn, snowman turn
+In the garden white
+Turn, turn, snowman turn
+In the pale moonlight
+He has a scarf of red
+A hat upon his head
+Turn, turn, snowman turn
+Before he goes to bed
+Round the apple tree
+Over to the gate
+Turn, turn, snowman turn
+It's getting late
+
+=Fairy Lights Disco|disco|Bb|118|2|star
+Fairy lights are blinking
+Red and green and blue
+Round and round the window
+And across the ceiling too
+Blink, blink, fairy lights
+Disco in the night
+Blink, blink, fairy lights
+Everything is bright
+Dad is on the ladder
+Mum is on the floor
+The cat is hiding in the box
+And can't be seen no more
+
+=The Last Mince Pie|swing|G|106|5|pudding
+There was one last mince pie
+On the plate by the tree
+I wanted it so badly
+But it was meant for Santa, not me
+Mince pie, mince pie, don't be shy
+I would like to try
+Mince pie, mince pie, don't be shy
+Please don't make me cry
+I closed my eyes and counted
+Up to ten and back
+Then I left it on the plate
+And I didn't have a snack
+
+=Rudolph's Night Off|jingle|F|116|0|reindeer
+The red-nosed reindeer had a night off
+He put his feet up high
+He watched the telly in his socks
+And ate a mince pie
+Night off, night off, a lovely night off
+Snuggled in his chair
+Night off, night off, a lovely night off
+Not a care, not a care
+The other reindeer pulled the sleigh
+And grumbled all the way
+But Rudolph gave a great big wave
+And said, see you on Boxing Day
+
+=The Brave Little Bauble|lullaby|C|66|0|present
+A little bauble, round and red
+Hung upon the tree
+She was scared of falling down
+She was scared, you see
+Brave little bauble, hold on tight
+Shining in the night
+Brave little bauble, hold on tight
+Sparkling with the light
+The cat jumped up, the branches shook
+The bauble gave a sway
+But she held on and did not fall
+And she's still there today
+
+=Chocolate Coin Parade|march|D|106|0|santa
+Gold coins, gold coins, in a line
+Shining on the floor
+Gold coins, gold coins, in my hand
+Who could ask for more
+Clink, clink, clink, they march along
+Clink, clink, clink, a song
+Clink, clink, clink, they march along
+All day long
+Peel the paper, take a bite
+Chocolate, smooth and sweet
+Gold coins, gold coins, all for me
+What a lovely treat
+
+=We Wish You a Silly Day|jingle|G|120|0|sprout
+We wish you a silly day
+We wish you a silly day
+We wish you a silly day
+And a hat made out of hay
+Wobble, wobble, silly day
+Wiggle all the way
+Wobble, wobble, silly day
+Hip, hip, hooray
+A hat upon your toe
+A sock upon your nose
+A sprout inside your pocket
+And jelly on your clothes
+
+=Tinsel Snake|rock|E|124|0|elf
+There's a snake in the living room
+It's silver, long and bright
+It slithers up the Christmas tree
+And hisses in the light
+Sss, tinsel snake
+Slither round the tree
+Sss, tinsel snake
+Wiggle just for me
+Dad said, take it down, please
+I said, no way, no way
+It's the best snake we have ever had
+And it's here to stay
+
+=Santa's Shopping List|swing|C|108|5|santa
+Santa has a shopping list
+As long as any road
+It has a million toys on it
+And a million more to load
+List, list, Santa's list
+Nobody is missed
+List, list, Santa's list
+Checked it twice, he insists
+There's a bike for little Ben
+A doll for little May
+A football for Jamal
+And a puppy for Faye
+
+=Mince Pie Waltz|waltz|F|94|0|pudding
+Roll the pastry out
+Cut it into rounds
+Spoon the fruity mix
+Press the lids down
+Mince pie, mince pie
+Golden in the pan
+Mince pie, mince pie
+Eat it while you can
+Dust with sugar snow
+Serve it with some cream
+Warm and sweet and spiced
+Every Christmas dream
+
+=The Snowman's Lullaby|lullaby|Bb|62|1|snowman
+Snowman, snowman, standing there
+In the quiet night
+Snow is falling on your hat
+Glowing in the light
+Sleep now, snowman, sleep now
+Under the stars so white
+Sleep now, snowman, sleep now
+Sleep, sleep, goodnight
+In the morning when I wake
+I will see you there
+With your carrot nose and smile
+And snowflakes in your hair
+
+=Kings on Camels|march|Em|104|0|star
+Three kings came across the sand
+Gold and frankincense in hand
+Camels walking, plod, plod, plod
+Following the star of God
+Plod, plod, plod, plod
+Follow the golden star
+Plod, plod, plod, plod
+However far they are
+They gave their gifts and bowed down low
+Then they went home the other way
+And the star stayed shining
+Until the break of day
+
+=The Boxing Day Sofa|swing|A|106|5|pudding
+Boxing Day, Boxing Day
+Nowhere I must go
+Pyjamas on, the telly on
+And the fire's glow
+Lazy day, lazy day
+Snoozing in the chair
+Lazy day, lazy day
+Not a single care
+Mum is on the armchair
+Dad is on the floor
+The cat is on the cushion
+Who could ask for more
+
+=Penguin's Christmas Fish|jingle|C|118|0|penguin
+The penguin got a present
+It was wrapped in blue and white
+He opened it so carefully
+And found a fish, what a sight
+Fish, fish, a Christmas fish
+Just what he wished
+Fish, fish, a Christmas fish
+Silver on a dish
+He swallowed it down in one big gulp
+And gave a happy cheer
+Then he waddled back to his friends
+For the best day of the year
+
+=Holly and the Ivy Dance|polka|Bb|124|0|tree
+Holly, holly, prickly green
+The prettiest I have seen
+Ivy, ivy, curling round
+Climbing up the garden mound
+Dance, dance, holly and ivy
+Dance, dance, one, two, three
+Dance, dance, holly and ivy
+Dance around the tree
+Red as a robin's chest
+Green as a mossy lane
+Holly and ivy at Christmas time
+Come round again and again
+
+=The Mixed-Up Elves|rock|D|122|0|elf
+The elves were in a muddle
+They swapped the labels round
+The teddy went to Grandma
+And the saw went to the hound
+Mixed up, mixed up, mixed-up elves
+Mixed up, mixed up, themselves
+Mixed up, mixed up, mixed-up elves
+Muddled on the shelves
+Gran unwrapped a tractor
+Dad unwrapped a doll
+The baby got a pair of boots
+That were far too tall
+
+=Little Drummer Mouse|march|G|110|0|gingerbread
+A little mouse with a little drum
+Came tapping in at night
+Rat-a-tat, rat-a-tat, rat-a-tat-tat
+Underneath the light
+He played for the cat, he played for the dog
+He played for all the mice
+He played so well that everyone cheered
+And gave him a bit of rice
+Rat-a-tat, rat-a-tat, rat-a-tat-tat
+Off to bed he crept
+Everyone was smiling
+As the little mouse slept
+
+=Cosy Fireside|waltz|G|90|1|robin
+Crackle goes the fire
+Warm upon my toes
+Cosy by the hearth
+Everybody knows
+Snuggle, snuggle in
+Wrapped up in a blanket
+Snuggle, snuggle in
+Biscuits in a basket
+Shadows on the wall
+Dancing in the flame
+Stories by the fire
+Every Christmas the same
+
+=Twinkle Twinkle Christmas Lights|lullaby|D|66|1|star
+Twinkle, twinkle, Christmas lights
+Shining through the night
+Red and green and gold and blue
+Making all things bright
+Twinkle, twinkle, Christmas lights
+Shining on the tree
+Twinkle, twinkle, Christmas lights
+Shining down on me
+When I close my eyes to sleep
+I can see you still
+Little lights like little stars
+On the window sill
+
+=Santa's Beard|disco|A|116|2|santa
+Santa has a beard so long
+It reaches to his knees
+He tucks it in his belt when he's out
+And sneezes in the breeze
+Beard, beard, Santa's beard
+White and fluffy, very weird
+Beard, beard, Santa's beard
+Something wonderful appeared
+A robin built a nest in it
+A mouse moved in next door
+A snail came for a holiday
+And the caterpillars wanted more
+
+=The Snow Plough Song|jingle|Bb|114|0|penguin
+Here comes the snow plough, brum, brum, brum
+Down the road it goes
+It pushes all the snow aside
+And leaves it in neat rows
+Brum, brum, snow plough
+Yellow light a-flashing
+Brum, brum, snow plough
+Through the snow it's crashing
+Now the road is clear again
+The bus can drive on through
+Thank you, snow plough driver
+We are waving to you
+
+=The Wonky Tree|swing|F|108|5|tree
+We chose a Christmas tree
+It was a little bit bent
+It leaned over to the left
+Like it knew where it went
+Wonky, wonky Christmas tree
+You're the one for me
+Wonky, wonky Christmas tree
+Standing near the TV
+We hung it with the baubles
+And the star was on the side
+But when the lights came on
+We all gasped with pride
+
+=The Elf's Day Off|polka|C|126|2|elf
+Elf went to the seaside
+In his little yellow boat
+He sailed upon the water
+With a bucket and a coat
+Splash, splash, elf at sea
+Rowing merrily
+Splash, splash, elf at sea
+Wet as he can be
+He built a castle out of sand
+And put a flag on top
+Then a seagull took his sandwich
+And he said, oh stop
+
+=Silent Snow|lullaby|Am|62|0|snowman
+The snow falls silently tonight
+Over every roof
+Over fields and over trees
+Over farm and hoof
+Silent snow, silent snow
+Making the world new
+Silent snow, silent snow
+Covering the view
+By the morning, all is white
+And the world is still
+Silent snow has made it all
+A gentle, soft white hill
+
+=Bells on Bobtails|jingle|D|120|1|elf
+Bobtail horse with a bell on his head
+Trotting through the snow
+Ding, dong, ding, dong, hear them ring
+Everywhere we go
+Ring, ring, jingle bells
+All through the night
+Ring, ring, jingle bells
+Shining silver bright
+We rode across the fields of white
+In a sleigh so small
+And the stars were laughing
+Oh, the fun of it all
+
+=Reindeer Games|rock|A|128|3|reindeer
+The reindeer play a game of tag
+Up above the clouds
+They race around the Milky Way
+In their reindeer crowds
+Tag, tag, you're it
+Tag, tag, don't you quit
+Tag, tag, you're it
+Nobody can sit
+Donner chased the comet
+Cupid chased the moon
+Blitzen chased his own tail
+And fell over a spoon
+
+=Nutcracker Waltz|waltz|D|96|1|gingerbread
+Little wooden soldier
+Standing on the shelf
+Cracking nuts at midnight
+All by himself
+Nutcracker, nutcracker
+Dance across the floor
+Nutcracker, nutcracker
+Dance forever more
+Mouse King with his crown
+Fairies in the night
+All of them are dancing
+In the candlelight
+
+=Pass the Sprouts|polka|A|126|0|sprout
+Pass the sprouts, pass the sprouts
+Round the table go
+Pass the sprouts, pass the sprouts
+Round and round they go
+Sprouts, sprouts, one, two, three
+Hide them under your tea
+Sprouts, sprouts, one, two, three
+Gran is watching me
+I fed one to the dog
+I slipped one in my sock
+I popped one in the plant pot
+I put one in the clock
+
+=Goodnight, Santa|lullaby|G|64|1|santa
+Goodnight, Santa, fly up high
+Across the starry sky
+Goodnight, reindeer, one by one
+Until the night is done
+Goodnight, goodnight
+Close your eyes so tight
+Goodnight, goodnight
+Rest until the light
+Presents under every tree
+Stockings full and bright
+Santa's flying home again
+Whispering, goodnight
+
+=Merry Christmas Everybody|disco|E|118|2|star
+Merry Christmas, mums and dads
+Merry Christmas, boys and girls
+Merry Christmas, cats and dogs
+Merry Christmas, all the world
+Merry, merry, Merry Christmas
+Say it loud and clear
+Merry, merry, Merry Christmas
+Have a happy year
+Light a candle, sing a song
+Give a hug today
+Merry Christmas, everyone
+Hip hip hooray
+</script>
+
+<script>
+(function () {
+'use strict';
+var RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+function $(id) { return document.getElementById(id); }
+
+/* =====================================================================
+   Songs
+   ===================================================================== */
+function parseSongs(txt) {
+  var out = [], cur = null;
+  txt.split('\n').forEach(function (l) {
+    l = l.trim();
+    if (!l) { return; }
+    if (l.charAt(0) === '=') {
+      var h = l.slice(1).split('|');
+      cur = { title: h[0].trim(), style: h[1].trim(), key: h[2].trim(), bpm: +h[3], prog: +h[4], hero: h[5].trim(), lines: [] };
+      out.push(cur);
+    } else if (cur) { cur.lines.push(l); }
+  });
+  return out.filter(function (s) { return s.lines.length === 12; });
+}
+var SONGS = parseSongs($('songs-data').textContent);
+
+var HEROES = ['snowman', 'elf', 'reindeer', 'santa', 'penguin', 'robin', 'pudding', 'tree', 'present', 'star', 'sprout', 'gingerbread'];
+var SKIES = [['#0b1d4a', '#27528f'], ['#2a1148', '#7a3b8f'], ['#08333a', '#1e7f86'], ['#4a1220', '#a23a3a'], ['#10391f', '#2d8a4e'], ['#16264f', '#6e7fcf']];
+var CARDBG = ['#3b6fd4', '#9b59b6', '#16a085', '#d35454', '#2f9e5b', '#5b6fd0', '#e08a2c', '#c0507a'];
+
+/* syllables: a rough count, only used to space the words across a line */
+function syl(w) {
+  w = w.toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) { return 1; }
+  var m = w.match(/[aeiouy]+/g), n = m ? m.length : 1;
+  if (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w) && n > 1) { n--; }
+  if (/[^aeiouytd]ed$/.test(w) && n > 1) { n--; }
+  return Math.max(1, n);
+}
+
+/* =====================================================================
+   Music: styles, chords
+   ===================================================================== */
+var STY = {
+  jingle: { mix: 0.95, bpb: 4, steps: 16, kick: 'x.......x.......', snare: '....o.......o...', hat: 'x.o.x.o.x.o.x.o.', bells: 'X.x.X.x.X.x.X.x.', bass: 'r..r..f.r..r..f.', chord: '..x...x...x...x.', ci: 'ep', spark: 'x.x.x.x.x.x.x.x.' },
+  rock:   { mix: 1, bv: 0.6, bpb: 4, steps: 16, kick: 'x.....x.x.x...x.', snare: '....X.......X...', hat: 'x.x.x.x.x.x.x.x.', bass: 'r.r.r.r.r.r.r.r.', chord: 'x.x.x.x.x.x.x.x.', ci: 'power', spark: 'x...x...x...x...' },
+  waltz:  { mix: 1.2, bpb: 3, steps: 12, kick: 'o...........', hat: '..o...o...o.', bass: 'r...........', chord: '....x...x...', ci: 'ep', bells: 'X...........', spark: 'x.x.x.x.x.x.' },
+  lullaby:{ mix: 1.2, bpb: 4, steps: 16, kick: 'o...............', hat: '..o...o...o...o.', bass: 'r...............', arp: 'x.x.x.x.x.x.x.x.', pad: 'x...............', spark: '...x.......x....' },
+  polka:  { mix: 1, bpb: 4, steps: 16, kick: 'x...x...x...x...', snare: '..o...o...o...o.', bass: 'r.......f.......', chord: '....x.......x...', ci: 'accordion', spark: 'x.x.x.x.x.x.x.x.' },
+  swing:  { mix: 1.25, bpb: 4, steps: 16, swing: 0.67, kick: 'o...o...o...o...', snare: '......o.......o.', hat: 'x...x.x.x...x.x.', bass: 'r...t...f...s...', chord: 'x.....x.......x.', ci: 'ep', jazz: 1, spark: '..x.......x.....' },
+  march:  { mix: 0.9, bpb: 4, steps: 16, kick: 'x.......x.......', snare: 'x.o.x.o.x.o.x.xx', bass: 'r...f...r...f...', chord: '..x...x...x...x.', ci: 'brass', bells: 'x...............', spark: 'x...x...x...x...' },
+  disco:  { mix: 0.9, bv: 0.7, bpb: 4, steps: 16, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'r.o.r.o.r.o.r.o.', chord: 'x..x..x...x..x..', ci: 'ep', spark: 'x.x.x.x.x.x.x.x.' }
+};
+var PM = [
+  [['I','I','IV','I','I','IV','V','I'], ['I','IV','V','I','I','IV','V','I']],
+  [['I','vi','IV','V','I','vi','IV','V'], ['IV','V','I','vi','IV','V','I','I']],
+  [['I','V','vi','IV','I','V','vi','IV'], ['IV','I','V','vi','IV','I','V','I']],
+  [['I','iii','IV','V','I','iii','IV','V'], ['vi','IV','I','V','vi','IV','V','I']],
+  [['I','IV','I','V','I','IV','V','V'], ['IV','IV','I','I','V','V','I','I']],
+  [['I','vi','ii','V7','I','vi','ii','V7'], ['IV','iv','I','vi','ii','V7','I','I']]
+];
+var PN = [
+  [['i','i','iv','i','i','iv','V','i'], ['VI','VII','i','i','VI','VII','V','i']],
+  [['i','VI','III','VII','i','VI','III','VII'], ['iv','i','V','i','iv','VI','V','i']]
+];
+var TOK = {
+  I: [0,'M'], ii: [2,'m'], iii: [4,'m'], IV: [5,'M'], V: [7,'M'], vi: [9,'m'], V7: [7,'d'], iv: [5,'m'], bVII: [10,'M'],
+  i: [0,'m'], III: [3,'M'], v: [7,'m'], VI: [8,'M'], VII: [10,'M']
+};
+var KEYS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, Bb: 10 };
+
+function chordFor(token, keyPc, jazz) {
+  var t = TOK[token] || TOK.I, pc = (keyPc + t[0]) % 12, q = t[1];
+  var iv = q === 'm' ? [0,3,7] : q === 'd' ? [0,4,7,10] : [0,4,7];
+  if (jazz && q === 'M') { iv = [0,4,7,9]; }
+  if (jazz && q === 'm') { iv = [0,3,7,10]; }
+  var tones = iv.map(function (n) { return 60 + (pc + n) % 12; }).sort(function (a, b) { return a - b; });
+  return { pc: pc, q: q, tones: tones, bass: 36 + pc, third: q === 'm' ? 3 : 4 };
+}
+function buildBars(song, S) {
+  var minor = /m$/.test(song.key), kp = KEYS[song.key.replace(/m$/, '')] || 0;
+  var pr = minor ? PN[song.prog % PN.length] : PM[song.prog % PM.length];
+  var bars = [{ kind: 'count' }];
+  for (var b = 0; b < 32; b++) {
+    var sec = Math.floor(b / 8), i = b % 8, chorus = sec % 2 === 1;
+    var tok = (chorus ? pr[1] : pr[0])[i];
+    bars.push({ kind: chorus ? 'c' : 'v', chorus: chorus, chord: chordFor(tok, kp, S.jazz), fill: !chorus && i === 7, crash: chorus && i === 0 });
+  }
+  bars.push({ kind: 'out', chord: chordFor(minor ? 'i' : 'I', kp, S.jazz) });
+  return bars;
+}
+
+/* =====================================================================
+   Sound
+   ===================================================================== */
+var ctx = null, master = null, conv = null, noiseBuf = null, shaper = null;
+function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+function initAudio(offline) {
+  if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { return; }
+  ctx = offline || new AC();
+  var comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+  master = ctx.createGain(); master.gain.value = 0.85;
+  master.connect(comp); comp.connect(ctx.destination);
+  conv = ctx.createConvolver();
+  var len = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (var c = 0; c < 2; c++) {
+    var d = ir.getChannelData(c);
+    for (var i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  }
+  conv.buffer = ir;
+  var wet = ctx.createGain(); wet.gain.value = 0.45;
+  conv.connect(wet); wet.connect(master);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  var nd = noiseBuf.getChannelData(0);
+  for (var j = 0; j < nd.length; j++) { nd[j] = Math.random() * 2 - 1; }
+  shaper = ctx.createWaveShaper();
+  var curve = new Float32Array(257);
+  for (var k = 0; k < 257; k++) { var x = k / 128 - 1; curve[k] = Math.tanh(x * 3.2); }
+  shaper.curve = curve;
+}
+function route(node, wet) {
+  node.connect(master);
+  if (wet) { var g = ctx.createGain(); g.gain.value = wet; node.connect(g); g.connect(conv); }
+}
+function env(g, t, a, d, pk) {
+  g.gain.value = 0.0001;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(pk, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+}
+function osc(type, f, t, dur, dest, detune) {
+  var o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+  if (detune) { o.detune.value = detune; }
+  o.connect(dest); o.start(t); o.stop(t + dur + 0.05); return o;
+}
+function noise(t, o) {
+  var s = ctx.createBufferSource(); s.buffer = noiseBuf;
+  var f = ctx.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.value = o.f; f.Q.value = o.q || 0.7;
+  var g = ctx.createGain(); env(g, t, 0.002, o.dur, o.v);
+  s.connect(f); f.connect(g); route(g, o.wet || 0);
+  s.start(t, Math.random() * 0.4); s.stop(t + o.dur + 0.03);
+}
+function kick(t, v) {
+  var g = ctx.createGain(), o = ctx.createOscillator();
+  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.12);
+  g.gain.setValueAtTime(0.95 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+  o.connect(g); route(g, 0); o.start(t); o.stop(t + 0.34);
+}
+function snare(t, v) {
+  noise(t, { f: 1900, q: 0.8, dur: 0.17, v: 0.42 * v, wet: 0.12 });
+  var g = ctx.createGain(); env(g, t, 0.002, 0.1, 0.3 * v); osc('triangle', 190, t, 0.1, g); route(g, 0);
+}
+function clap(t, v) {
+  for (var i = 0; i < 3; i++) { noise(t + i * 0.011, { f: 1300, q: 1.1, dur: 0.07, v: 0.3 * v, wet: 0.2 }); }
+}
+function hat(t, v, open) { noise(t, { type: 'highpass', f: 7500, q: 0.5, dur: open ? 0.22 : 0.045, v: 0.16 * v }); }
+function shaker(t, v) { noise(t, { type: 'highpass', f: 5200, q: 0.5, dur: 0.09, v: 0.1 * v }); }
+function crash(t) { noise(t, { type: 'highpass', f: 4500, q: 0.4, dur: 1.4, v: 0.28, wet: 0.3 }); }
+function block(t, f) {
+  var g = ctx.createGain(); env(g, t, 0.001, 0.07, 0.5); osc('sine', f, t, 0.08, g); route(g, 0.05);
+}
+function sleigh(t, v) {
+  var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3200;
+  var g = ctx.createGain(); env(g, t, 0.002, 0.11, 0.05 * v);
+  [4200, 5300, 6100, 7300].forEach(function (f, i) { osc('square', f * (1 + i * 0.003), t, 0.12, hp); });
+  hp.connect(g); route(g, 0.12);
+}
+function ep(t, m, v, dur) {
+  var f = hz(m), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2800;
+  var g = ctx.createGain(); env(g, t, 0.005, dur, 0.2 * v);
+  osc('triangle', f, t, dur, lp);
+  var g2 = ctx.createGain(); g2.gain.value = 0.32; osc('sine', f * 2, t, dur, g2); g2.connect(lp);
+  lp.connect(g); route(g, 0.2);
+}
+function glock(t, m, v) {
+  var f = hz(m);
+  [[1, 1, 1.4], [2.76, 0.32, 0.7], [5.4, 0.12, 0.35]].forEach(function (p) {
+    var g = ctx.createGain(); env(g, t, 0.003, p[2], 0.16 * v * p[1]); osc('sine', f * p[0], t, p[2], g); route(g, 0.4);
+  });
+}
+function pad(t, midis, v, dur) {
+  var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+  var g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07 * v, t + 0.5);
+  g.gain.setValueAtTime(0.07 * v, t + dur - 0.2); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.6);
+  midis.forEach(function (m) { osc('sawtooth', hz(m), t, dur + 0.7, lp, -7); osc('sawtooth', hz(m), t, dur + 0.7, lp, 7); });
+  lp.connect(g); route(g, 0.4);
+}
+function bass(t, m, v, dur, type) {
+  var f = hz(m), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
+  var g = ctx.createGain(); env(g, t, 0.008, dur, 0.5 * v);
+  osc(type || 'triangle', f, t, dur, g);
+  var g2 = ctx.createGain(); g2.gain.value = 0.28; osc('sawtooth', f, t, dur, g2); g2.connect(lp); lp.connect(g);
+  route(g, 0);
+}
+function power(t, m, v, dur) {
+  var g = ctx.createGain(); env(g, t, 0.004, dur, 0.07 * v);
+  var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+  var sh = ctx.createWaveShaper(); sh.curve = shaper.curve;
+  [m, m + 7, m + 12].forEach(function (n) { osc('sawtooth', hz(n), t, dur, sh, -5); osc('sawtooth', hz(n), t, dur, sh, 5); });
+  sh.connect(lp); lp.connect(g); route(g, 0.06);
+}
+function accordion(t, midis, v, dur) {
+  var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+  var g = ctx.createGain(); env(g, t, 0.012, dur, 0.1 * v);
+  midis.forEach(function (m) { osc('sawtooth', hz(m), t, dur, lp, -6); osc('square', hz(m), t, dur, lp, 6); });
+  lp.connect(g); route(g, 0.15);
+}
+function brass(t, midis, v, dur) {
+  var lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(600, t); lp.frequency.linearRampToValueAtTime(2300, t + 0.05);
+  var g = ctx.createGain(); env(g, t, 0.02, dur, 0.13 * v);
+  midis.forEach(function (m) { osc('sawtooth', hz(m), t, dur, lp, -5); osc('sawtooth', hz(m), t, dur, lp, 5); });
+  lp.connect(g); route(g, 0.12);
+}
+function chordInst(name, t, tones, v, dur) {
+  if (name === 'power') { return; }
+  if (name === 'accordion') { return accordion(t, tones, v, dur); }
+  if (name === 'brass') { return brass(t, tones, v, dur); }
+  tones.forEach(function (m) { ep(t, m, v, dur); });
+}
+function applause(t) {
+  for (var i = 0; i < 110; i++) {
+    var at = t + Math.random() * 2.4, e = Math.sin(Math.PI * Math.min(1, (at - t) / 2.4));
+    noise(at, { f: 1200 + Math.random() * 2600, q: 1.2, dur: 0.03 + Math.random() * 0.05, v: 0.07 * (0.3 + e), wet: 0.1 });
+  }
+}
+function tada(t, tones) {
+  var seq = [tones[0], tones[1], tones[2], tones[0] + 12, tones[1] + 12, tones[2] + 12, tones[0] + 24];
+  seq.forEach(function (m, i) { glock(t + i * 0.08, m + 12, 1); });
+}
+
+function vol(c) { return c === 'X' ? 1 : c === 'x' ? 0.72 : c === 'o' ? 0.38 : 0; }
+
+/* =====================================================================
+   Playing a song
+   ===================================================================== */
+var cur = null, timer = 0, raf = 0, wake = null;
+var seq = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 6, 7];
+
+function buildLines(song, S) {
+  var L = 2 * S.bpb;
+  return seq.map(function (ix, j) {
+    var words = song.lines[ix].split(/\s+/), sy = words.map(syl), n = sy.reduce(function (a, b) { return a + b; }, 0);
+    var sp = (L - 1.6) / n, pos = 0.25, starts = [];
+    sy.forEach(function (c) { starts.push(pos); pos += c * sp; });
+    return { text: song.lines[ix], words: words, starts: starts, chorus: Math.floor(j / 4) % 2 === 1 };
+  });
+}
+
+function playStep(bar, st, t) {
+  var S = cur.S, info = cur.bars[bar], p, c;
+  if (info.kind === 'count') {
+    if (st % 4 === 0) { block(t, st === 0 ? 1500 : 1100); if (S.hat) { hat(t, 0.8); } }
+    return;
+  }
+  if (info.kind === 'out') {
+    if (st === 0) {
+      var ch = info.chord;
+      kick(t, 1); crash(t);
+      ch.tones.forEach(function (m) { ep(t, m, 1.1, 2.2); ep(t, m - 12, 0.8, 2.2); });
+      bass(t, ch.bass, 1, 1.8);
+      tada(t + 0.15, ch.tones);
+      applause(t + 0.3);
+    }
+    return;
+  }
+  if (S.swing && S.steps === 16 && st % 4 === 2) { t += S.swing * cur.stepDur; }
+  var ch2 = info.chord, chorus = info.chorus, n = ch2.tones.length;
+  var sd = cur.stepDur;
+  if (info.crash && st === 0) { crash(t); }
+  if (info.fill && st >= 12 && S.steps === 16) { snare(t, 0.5 + (st - 12) * 0.18); }
+  else {
+    if ((p = S.snare) && (c = p.charAt(st)) !== '.') {
+      if (S === STY.disco) { clap(t, vol(c)); } else { snare(t, vol(c)); }
+    }
+  }
+  if ((p = S.kick) && (c = p.charAt(st)) !== '.') { kick(t, vol(c) * (S === STY.lullaby ? 0.5 : 1)); }
+  if ((p = S.hat) && (c = p.charAt(st)) !== '.') {
+    if (S === STY.lullaby) { shaker(t, vol(c)); }
+    else { hat(t, vol(c), S === STY.disco); }
+  }
+  if ((p = S.bells) && (c = p.charAt(st)) !== '.') {
+    if (S === STY.waltz || S === STY.march) { if (chorus) { glock(t, ch2.tones[n - 1] + 12, 0.8); } }
+    else { sleigh(t, vol(c)); }
+  }
+  if ((p = S.bass) && (c = p.charAt(st)) !== '.') {
+    var m = ch2.bass;
+    if (c === 'f') { m += 7; } else if (c === 'o') { m += 12; } else if (c === 't') { m += ch2.third; } else if (c === 's') { m += 9; }
+    var bd = S === STY.lullaby ? sd * 14 : S === STY.march ? sd * 2.2 : sd * (S === STY.waltz ? 4 : 2.6);
+    bass(t, m, S.bv || 1, bd, S === STY.march ? 'square' : 'triangle');
+  }
+  if ((p = S.chord) && (c = p.charAt(st)) !== '.') {
+    if (S.ci === 'power') { power(t, 48 + ch2.pc, 1, sd * 1.7); }
+    else { chordInst(S.ci, t, ch2.tones, vol(c), sd * (S.ci === 'brass' ? 1.6 : S.ci === 'accordion' ? 1.8 : 3.6)); }
+  }
+  if ((p = S.arp) && p.charAt(st) !== '.') {
+    var k = Math.floor(st / 2);
+    var order = [0, 1, 2, 1, 2, 1, 0, 1];
+    glock(t, ch2.tones[order[k % 8] % n] + 12, 0.7);
+  }
+  if ((p = S.pad) && p.charAt(st) !== '.') { pad(t, ch2.tones, chorus ? 1.2 : 0.8, sd * S.steps); }
+  if (chorus && (p = S.spark) && p.charAt(st) !== '.') {
+    var seqk = (bar * S.steps + st) / 2;
+    glock(t, ch2.tones[Math.floor(seqk) % n] + 24, 0.55);
+  }
+}
+
+function pump() {
+  if (!cur || !ctx) { return; }
+  var S = cur.S, ahead = ctx.currentTime + 0.22;
+  while (cur.next < cur.total && cur.t0 + cur.next * cur.stepDur < ahead) {
+    var t = cur.t0 + cur.next * cur.stepDur;
+    if (t >= ctx.currentTime - 0.02) { playStep(Math.floor(cur.next / S.steps), cur.next % S.steps, t); }
+    cur.next++;
+  }
+}
+
+/* ---------- stage ---------- */
+var stage = $('stage'), lc = $('lc'), lp = $('lp'), l1 = $('l1'), l2 = $('l2'), bauble = $('bauble'), lyr = $('lyrics');
+var lightsEl = $('lights'), countEl = $('count'), castEls = stage.querySelectorAll('#cast svg');
+var LIGHTCOL = ['#ff5a4f', '#ffd24a', '#4fd36b', '#58a6ff', '#ff8fd0'];
+for (var q = 0; q < 16; q++) {
+  var li = document.createElement('i'); li.style.background = LIGHTCOL[q % 5]; li.style.color = LIGHTCOL[q % 5]; lightsEl.appendChild(li);
+}
+var bulbs = lightsEl.children;
+
+function setUse(svg, name) { svg.firstElementChild.setAttribute('href', '#h-' + name); }
+
+function renderLine(L) {
+  var ln = cur.lines;
+  lp.textContent = L > 0 ? ln[L - 1].text : '';
+  l1.textContent = L + 1 < 16 ? ln[L + 1].text : '';
+  l2.textContent = L + 2 < 16 ? ln[L + 2].text : '';
+  var line = ln[L];
+  lc.className = 'ln c' + (line.chorus ? ' chorus' : '');
+  lc.innerHTML = '';
+  cur.lastA = -2;
+  cur.wordEls = line.words.map(function (w) {
+    var s = document.createElement('span'); s.className = 'w'; s.textContent = w; s.setAttribute('data-t', w); lc.appendChild(s); return s;
+  });
+  measure();
+}
+function measure() {
+  if (!cur || !cur.wordEls) { return; }
+  var box = lyr.getBoundingClientRect();
+  cur.rects = cur.wordEls.map(function (s) {
+    var r = s.getBoundingClientRect();
+    return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height * 0.12 };
+  });
+}
+window.addEventListener('resize', function () { measure(); sizeSnow(); });
+
+function frame() {
+  raf = requestAnimationFrame(frame);
+  if (!cur || !ctx) { return; }
+  var S = cur.S, st = ctx.currentTime - cur.t0, spb = cur.spb;
+  var barPos = st / cur.barDur - 1, beat = st / spb, bf = ((beat % 1) + 1) % 1;
+  if (!RM) {
+    var hop = Math.abs(Math.sin(Math.PI * bf));
+    for (var i = 0; i < 3; i++) {
+      var amp = i === 1 ? 7 : 4.5, ph = i === 1 ? 0 : (i === 0 ? 0.5 : 0.25);
+      var f2 = (((beat + ph) % 1) + 1) % 1, h = Math.abs(Math.sin(Math.PI * f2));
+      var sway = Math.sin((beat + i) * Math.PI * 0.5) * 5;
+      castEls[i].style.transform = 'translateY(' + (-h * amp).toFixed(2) + 'vh) rotate(' + sway.toFixed(1) + 'deg) scale(' + (1 + (1 - h) * 0.03).toFixed(3) + ',' + (1 - (1 - h) * 0.035).toFixed(3) + ')';
+    }
+  }
+  if (barPos < 0) {
+    stage.classList.add('counting');
+    var nb = Math.max(0, Math.min(S.bpb - 1, Math.floor(beat)));
+    for (var d = 0; d < 4; d++) {
+      countEl.children[d].style.display = d < S.bpb ? '' : 'none';
+      countEl.children[d].classList.toggle('on', st >= 0 && d === nb);
+    }
+    if (cur.shown !== 0) { cur.shown = 0; renderLine(0); setWords(0, -1); }
+    bauble.style.opacity = 0;
+    return;
+  }
+  stage.classList.remove('counting');
+  var L = Math.floor(barPos / 2);
+  if (L >= 16) { finish(); return; }
+  if (cur.shown !== L) { cur.shown = L; renderLine(L); }
+  var tl = (barPos - 2 * L) * S.bpb * 2 / 2 * 1; /* beats into the line */
+  tl = (st - (1 + 2 * L) * cur.barDur) / spb;
+  setWords(L, tl);
+  for (var b = 0; b < 16; b++) {
+    bulbs[b].classList.toggle('on', b <= L);
+    bulbs[b].classList.toggle('now', b === L && !RM && bf < 0.4);
+  }
+}
+function setWords(L, tl) {
+  var line = cur.lines[L], ws = cur.wordEls, rs = cur.rects, n = ws.length, LB = 2 * cur.S.bpb, a = -1;
+  for (var i = 0; i < n; i++) {
+    var s = line.starts[i], e = i + 1 < n ? line.starts[i + 1] : LB - 0.6;
+    var p = tl < 0 ? 0 : Math.max(0, Math.min(1, (tl - s) / (e - s)));
+    var pct = Math.round(p * 100) + '%';
+    if (ws[i]._p !== pct) { ws[i]._p = pct; ws[i].style.setProperty('--p', pct); }
+    if (tl >= s) { a = i; }
+  }
+  if (a !== cur.lastA) { cur.lastA = a; measure(); rs = cur.rects; }
+  if (!rs || !rs.length) { return; }
+  bauble.style.opacity = 1;
+  var x, y, base = -1;
+  if (a < 0) { x = rs[0].x; y = rs[0].y + base; }
+  else if (a === n - 1 || RM) { x = rs[a].x; y = rs[a].y + base; }
+  else {
+    var s0 = line.starts[a], s1 = line.starts[a + 1], f = Math.max(0, Math.min(1, (tl - s0) / (s1 - s0)));
+    var yy = rs[a].y + (rs[a + 1].y - rs[a].y) * f;
+    x = rs[a].x + (rs[a + 1].x - rs[a].x) * f;
+    y = yy - Math.sin(Math.PI * f) * (cur.S.bpb === 3 ? 1.0 : 1.1) * 0.03 * window.innerHeight + base;
+  }
+  bauble.style.transform = 'translate(' + x.toFixed(1) + 'px,' + (y - bauble.offsetHeight * 1.05).toFixed(1) + 'px)';
+}
+
+function setStage(song, idx) {
+  var sk = SKIES[idx % SKIES.length];
+  stage.style.setProperty('--s1', sk[0]); stage.style.setProperty('--s2', sk[1]);
+  var hi = HEROES.indexOf(song.hero); if (hi < 0) { hi = 0; }
+  setUse(castEls[1], song.hero);
+  setUse(castEls[0], HEROES[(hi + 3 + idx) % HEROES.length]);
+  setUse(castEls[2], HEROES[(hi + 7 + idx * 2) % HEROES.length]);
+  if (castEls[0].firstElementChild.getAttribute('href') === castEls[2].firstElementChild.getAttribute('href')) { setUse(castEls[2], HEROES[(hi + 5) % HEROES.length]); }
+  castEls[0].style.transform = castEls[1].style.transform = castEls[2].style.transform = '';
+}
+
+function startSong(i, mode, seek) {
+  initAudio();
+  if (!ctx) { return; }
+  stopSong();
+  var song = SONGS[i], S = STY[song.style] || STY.jingle;
+  var spb = 60 / (song.bpm * 0.92);
+  cur = { i: i, mode: mode || 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, total: 34 * S.steps, shown: -1 };
+  cur.bars = buildBars(song, S);
+  cur.lines = buildLines(song, S);
+  master.gain.value = 0.85 * (S.mix || 1);
+  cur.t0 = ctx.currentTime + 0.4 - (seek || 0);
+  cur.next = Math.max(0, Math.ceil((ctx.currentTime - cur.t0) / cur.stepDur));
+  stage.classList.remove('over', 'paused', 'counting');
+  setStage(song, i);
+  $('menu').hidden = true; stage.hidden = false;
+  bauble.style.opacity = 0;
+  if (ctx.state === 'suspended') { ctx.resume(); }
+  timer = setInterval(pump, 40);
+  pump();
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  try { if (navigator.wakeLock) { navigator.wakeLock.request('screen').then(function (w) { wake = w; }, function () {}); } } catch (e) {}
+  try { history.replaceState(null, '', '#song=' + (i + 1)); } catch (e) {}
+}
+function stopSong() {
+  clearInterval(timer); timer = 0;
+  if (cur && cur.nodesStop) { cur.nodesStop(); }
+  cur = null;
+  if (wake) { try { wake.release(); } catch (e) {} wake = null; }
+}
+function hardStop() {
+  /* silence anything already scheduled: throw the audio graph away and make a fresh one next time */
+  stopSong();
+  if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
+}
+var overAt = 0;
+function finish() {
+  if (stage.classList.contains('over')) { return; }
+  stage.classList.add('over');
+  markSung(cur.i);
+  confetti();
+  clearInterval(timer);
+  overAt = Date.now();
+  setTimeout(function () { var nx = $('next'); if (nx) { nx.focus(); } }, 50);
+  var mode = cur.mode, idx = cur.i;
+  if (mode !== 'one') {
+    var tk = overAt;
+    setTimeout(function () {
+      if (stage.classList.contains('over') && overAt === tk && cur && cur.i === idx) { goNext(); }
+    }, 7000);
+  }
+}
+function goNext() {
+  var mode = cur ? cur.mode : 'one', i = cur ? cur.i : 0, n;
+  if (mode === 'shuffle') { n = randomOther(i); } else { n = (i + 1) % SONGS.length; }
+  hardStop(); startSong(n, mode);
+}
+function randomOther(i) {
+  var sung = loadSung(), pool = [];
+  for (var k = 0; k < SONGS.length; k++) { if (k !== i && sung.indexOf(k) < 0) { pool.push(k); } }
+  if (!pool.length) { for (var k2 = 0; k2 < SONGS.length; k2++) { if (k2 !== i) { pool.push(k2); } } }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function toMenu() {
+  hardStop();
+  stage.hidden = true; $('menu').hidden = false;
+  stage.classList.remove('over', 'paused');
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  refreshSung();
+  var f = document.querySelector('.card.last') || document.querySelector('.card');
+  if (f) { f.focus(); }
+}
+function togglePause() {
+  if (!ctx || !cur || stage.classList.contains('over')) { return; }
+  if (ctx.state === 'running') { ctx.suspend(); stage.classList.add('paused'); }
+  else { ctx.resume(); stage.classList.remove('paused'); }
+}
+
+/* ---------- remember which songs have been sung ---------- */
+function loadSung() { try { return JSON.parse(localStorage.getItem('carol-karaoke-sung')) || []; } catch (e) { return []; } }
+function markSung(i) {
+  var s = loadSung(); if (s.indexOf(i) < 0) { s.push(i); try { localStorage.setItem('carol-karaoke-sung', JSON.stringify(s)); } catch (e) {} }
+}
+function refreshSung() {
+  var s = loadSung();
+  Array.prototype.forEach.call($('grid').children, function (c, i) { c.classList.toggle('sung', s.indexOf(i) >= 0); c.classList.toggle('last', !!cur && cur.i === i); });
+}
+
+/* ---------- snow and confetti ---------- */
+var snowC = $('snow'), sx = snowC.getContext('2d'), flakes = [], W = 0, H = 0, bits = [];
+function sizeSnow() {
+  W = snowC.width = window.innerWidth; H = snowC.height = window.innerHeight;
+  if (RM) { drawSnow(); }
+}
+function initFlakes() {
+  flakes = [];
+  for (var i = 0; i < 90; i++) { flakes.push({ x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3.4, v: 0.02 + Math.random() * 0.05, w: Math.random() * 6.28 }); }
+}
+function drawSnow() {
+  sx.clearRect(0, 0, W, H);
+  sx.fillStyle = 'rgba(255,255,255,.85)';
+  flakes.forEach(function (f) { sx.beginPath(); sx.arc(f.x * W, f.y * H, f.r, 0, 6.283); sx.fill(); });
+  bits.forEach(function (b) {
+    sx.save(); sx.translate(b.x, b.y); sx.rotate(b.a); sx.fillStyle = b.c; sx.fillRect(-b.s, -b.s * 0.5, b.s * 2, b.s); sx.restore();
+  });
+}
+var lastT = 0;
+function snowTick(ts) {
+  requestAnimationFrame(snowTick);
+  var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016); lastT = ts;
+  if (RM) { return; }
+  flakes.forEach(function (f) { f.y += f.v * dt; f.w += dt; f.x += Math.sin(f.w) * 0.01 * dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } });
+  bits.forEach(function (b) { b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.vr * dt; });
+  bits = bits.filter(function (b) { return b.y < H + 30; });
+  drawSnow();
+}
+function confetti() {
+  if (RM) { return; }
+  var cols = ['#ffd24a', '#e8433d', '#4fd36b', '#58a6ff', '#ff8fd0', '#fff'];
+  for (var i = 0; i < 140; i++) {
+    bits.push({ x: Math.random() * W, y: -10 - Math.random() * H * 0.4, vx: (Math.random() - 0.5) * 160, vy: 80 + Math.random() * 240, a: Math.random() * 6, vr: (Math.random() - 0.5) * 9, s: 4 + Math.random() * 7, c: cols[i % cols.length] });
+  }
+}
+sizeSnow(); initFlakes(); requestAnimationFrame(snowTick);
+
+/* ---------- menu ---------- */
+var grid = $('grid');
+SONGS.forEach(function (s, i) {
+  var b = document.createElement('button'); b.className = 'card'; b.type = 'button';
+  var bg = CARDBG[i % CARDBG.length];
+  b.innerHTML = '<span class="no">' + (i + 1) + '</span><svg class="st" viewBox="0 0 100 100"><use href="#i-star"/></svg>' +
+    '<span class="art" style="background:' + bg + '"><svg viewBox="0 0 100 100"><use href="#h-' + s.hero + '"/></svg></span><span class="t"></span>';
+  b.lastChild.textContent = s.title;
+  b.addEventListener('click', function () { startSong(i, 'one'); });
+  grid.appendChild(b);
+});
+refreshSung();
+$('shuf').addEventListener('click', function () { startSong(randomOther(-1), 'shuffle'); });
+$('all').addEventListener('click', function () { startSong(0, 'all'); });
+$('back').addEventListener('click', toMenu);
+$('songs').addEventListener('click', toMenu);
+$('pause').addEventListener('click', togglePause);
+$('again').addEventListener('click', function () { var i = cur.i, m = cur.mode; hardStop(); startSong(i, m); });
+$('next').addEventListener('click', goNext);
+
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden && ctx && cur && ctx.state === 'running' && !stage.classList.contains('over')) { ctx.suspend(); stage.classList.add('paused'); }
+});
+
+/* ---------- remote control / keyboard ---------- */
+function navList() {
+  var inMenu = !$('menu').hidden;
+  if (inMenu) { return [$('shuf'), $('all')].concat(Array.prototype.slice.call(grid.children)); }
+  if (stage.classList.contains('over')) { return [$('again'), $('next'), $('songs')]; }
+  return [$('back'), $('pause')];
+}
+function colsOf() {
+  var c = grid.children, top = c[0].offsetTop, n = 0;
+  while (n < c.length && c[n].offsetTop === top) { n++; }
+  return Math.max(1, n);
+}
+document.addEventListener('keydown', function (e) {
+  var k = e.key, inMenu = !$('menu').hidden;
+  if (inMenu) {
+    var list = navList(), at = list.indexOf(document.activeElement), cols = colsOf(), to = -1;
+    if (at < 0) { if (/^Arrow/.test(k)) { list[2].focus(); e.preventDefault(); } return; }
+    if (k === 'ArrowRight') { to = at + 1; }
+    else if (k === 'ArrowLeft') { to = at - 1; }
+    else if (k === 'ArrowDown') { to = at < 2 ? 2 : at + cols; if (to >= list.length) { to = list.length - 1; } }
+    else if (k === 'ArrowUp') { to = at < 2 ? at : (at - cols < 2 ? (at - 2 < cols / 2 ? 0 : 1) : at - cols); }
+    if (to >= 0 && to < list.length) { list[to].focus(); try { list[to].scrollIntoView({ block: 'center', behavior: RM ? 'auto' : 'smooth' }); } catch (x) {} e.preventDefault(); }
+    return;
+  }
+  if (stage.classList.contains('over')) {
+    var l2 = navList(), a2 = l2.indexOf(document.activeElement);
+    if (k === 'ArrowRight') { l2[(a2 + 1 + 3) % 3].focus(); e.preventDefault(); }
+    else if (k === 'ArrowLeft') { l2[(a2 - 1 + 3) % 3].focus(); e.preventDefault(); }
+    else if (k === 'Escape' || k === 'Backspace') { toMenu(); }
+    return;
+  }
+  if (k === 'Escape' || k === 'Backspace') { toMenu(); e.preventDefault(); }
+  else if (k === ' ' || k === 'Enter' || k === 'p' || k === 'MediaPlayPause') { if (document.activeElement && document.activeElement.id === 'back') { return; } togglePause(); e.preventDefault(); }
+});
+
+/* a link like #song=12 (or #song=12&at=40 to skip into it) goes straight to a song */
+(function () {
+  var m = /song=(\d+)(?:&at=(\d+))?/.exec(location.hash || '');
+  if (m) {
+    var i = +m[1] - 1;
+    if (i >= 0 && i < SONGS.length) {
+      var go = function () { document.removeEventListener('pointerdown', go); startSong(i, 'one', +m[2] || 0); };
+      document.addEventListener('pointerdown', go);
+    }
+  }
+})();
+/* Render a song to a buffer without playing it: used to check levels (and handy for a recording). */
+function renderOffline(i, secs) {
+  var song = SONGS[i], S = STY[song.style] || STY.jingle, spb = 60 / (song.bpm * 0.92);
+  var oc = new OfflineAudioContext(2, Math.ceil(44100 * secs), 44100);
+  var keep = ctx; ctx = null; initAudio(oc);
+  cur = { i: i, mode: 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, total: 34 * S.steps };
+  cur.bars = buildBars(song, S); cur.t0 = 0.1; master.gain.value = 0.85 * (S.mix || 1);
+  for (var n = 0; n < cur.total && cur.t0 + n * cur.stepDur < secs; n++) { playStep(Math.floor(n / S.steps), n % S.steps, cur.t0 + n * cur.stepDur); }
+  return oc.startRendering().then(function (buf) { cur = null; ctx = keep; return buf; });
+}
+window.__karaoke = { songs: SONGS, start: startSong, state: function () { return cur; }, render: renderOffline, sty: STY };
+})();
+</script>
+</body>
+</html>

@@ -109,6 +109,8 @@ banana; reaching the head wins. Matching is exact or a homophone
 grown-up's tick and cross, so it is never a dead end. Every sound is
 synthesised, with no speech.
 
+Carol Karaoke (`games/carol-karaoke/`) is made for the living-room TV: landscape, huge words, a remote or keyboard (arrows, Enter, Esc) as well as taps. It is another deliberate exception to "no text", because the point is reading the words. It holds 100 original songs in one `<script id="songs-data" type="text/plain">` block, `=Title|style|key|bpm|progression|hero` then twelve lines (verse, chorus, verse; the chorus is sung again at the end). The band is synthesised live in Web Audio from the style, key and chord progression, with drums, bass and chords but no melody, because the child makes up the tune. Every sound is synthesised, with no speech. To check levels without listening, `__karaoke.render(songIndex, seconds)` renders a song offline (a quirk: an offline render has every note's gain node alive from time zero, so give each `env()` gain an initial value or the numbers lie). A new line wants 6 to 9 syllables (5 to 7 in a waltz), because words are spread evenly across two bars.
+
 ## Maps
 
 Hoot's Postcards carries its own world: Natural Earth's 1:110m countries
