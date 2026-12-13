@@ -1816,7 +1816,7 @@ function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { return; }
-  ctx = offline || (Film.on ? new AC({ latencyHint: Film.hint || 'playback' }) : new AC());
+  ctx = offline || new AC();
   var comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
   master = ctx.createGain(); master.gain.value = 0.85;
