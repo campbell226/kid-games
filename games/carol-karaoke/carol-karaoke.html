@@ -1831,7 +1831,13 @@ function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { return; }
-  ctx = offline || new AC();
+  /* Filming: a deep 0.15 s buffer.  The camera, encoder and canvas share the phone's cores with the audio
+     thread, and on the Pixel the default 5 ms buffer underran about twice a second (the crackle); 0.1-0.15 s
+     measured clean.  'playback' is no good: the web view sends it down a path that drops far more.  The
+     words allow for the extra delay (heard()). */
+  if (offline) { ctx = offline; }
+  else if (Film.on) { try { ctx = new AC({ latencyHint: 0.15 }); } catch (e) { ctx = new AC(); } ctx._film = true; }
+  else { ctx = new AC(); }
   var comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
   master = ctx.createGain(); master.gain.value = 0.85;
@@ -2210,13 +2216,20 @@ function updateSprites(beat) {
 }
 
 /* ---------- the frame loop ---------- */
+/* the song time being heard now: the audio clock less the time sound takes to reach the speaker or earbuds,
+   so the words light up with the music however deep the buffer is */
+function heard() {
+  var lag = 0;
+  try { lag = (ctx.baseLatency || 0) + (ctx.outputLatency || 0); } catch (e) {}
+  return ctx.currentTime - Math.min(0.6, lag);
+}
 function frame() {
   raf = requestAnimationFrame(frame);
   var fn = performance.now();
   if (PERF.rafLast) { var fg = fn - PERF.rafLast; if (fg > PERF.rafMax) { PERF.rafMax = fg; } if (fg > 100) { PERF.rafSlow++; } PERF.frames++; }
   PERF.rafLast = fn;
   if (!cur || !ctx) { return; }
-  var S = cur.S, st = ctx.currentTime - cur.t0, spb = cur.spb, bpb = S.bpb, LB = 2 * bpb;
+  var S = cur.S, st = heard() - cur.t0, spb = cur.spb, bpb = S.bpb, LB = 2 * bpb;
   var beat = st / spb, bf = ((beat % 1) + 1) % 1;
   var lean = Film.live && !Film.ended;
   if (!RM && !lean) {
@@ -2298,6 +2311,7 @@ function setStage(song, idx) {
 }
 
 function startSong(i, mode, seek) {
+  if (ctx && !ctx._film !== !Film.on) { hardStop(); }
   initAudio();
   if (Film.on && !Film.stream) { Film.open().then(function () { playSong(i, mode, seek); }); return; }
   playSong(i, mode, seek);
@@ -2426,9 +2440,17 @@ Film.open = function () {
 Film.close = function () {
   if (Film.stream) { Film.stream.getTracks().forEach(function (t) { t.stop(); }); }
   Film.stream = null; Film.video = null;
+  Film.cut();
+};
+/* Each song makes a fresh capture of the canvas.  A capture left running keeps reading the canvas back every
+   frame, so they piled up song after song and starved the audio until it fell apart. */
+Film.cut = function () {
+  if (Film.out) { Film.out.getVideoTracks().forEach(function (t) { t.stop(); }); }
+  Film.out = null;
 };
 Film.arm = function () {
   Film.discard();
+  Film.cut();
   if (!(Film.on && Film.stream && ctx && recDest && Film.stream.getVideoTracks().length)) { return; }
   var cv = $('fc'), portrait = window.innerHeight > window.innerWidth;
   var ar = window.innerWidth / Math.max(1, window.innerHeight), ev = function (n) { return Math.round(n / 2) * 2; };
