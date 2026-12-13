@@ -1790,7 +1790,7 @@ function buildBars(song, S) {
 /* =====================================================================
    Sound
    ===================================================================== */
-var recDest = null, ctx = null, master = null, conv = null, noiseBuf = null, shaper = null;
+var recDest = null, bandRec = null, ctx = null, master = null, conv = null, noiseBuf = null, shaper = null;
 function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 function initAudio(offline) {
   if (ctx && !offline) { if (ctx.state === 'suspended') { ctx.resume(); } return; }
@@ -1802,7 +1802,7 @@ function initAudio(offline) {
   master = ctx.createGain(); master.gain.value = 0.85;
   master.connect(comp); comp.connect(ctx.destination);
   recDest = null;
-  if (!offline && ctx.createMediaStreamDestination) { try { recDest = ctx.createMediaStreamDestination(); comp.connect(recDest); } catch (e) { recDest = null; } }
+  if (!offline && ctx.createMediaStreamDestination) { try { recDest = ctx.createMediaStreamDestination(); bandRec = ctx.createGain(); bandRec.gain.value = 0.8; comp.connect(bandRec); bandRec.connect(recDest); } catch (e) { recDest = null; } }
   conv = ctx.createConvolver();
   var len = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (var c = 0; c < 2; c++) {
@@ -2389,9 +2389,17 @@ Film.arm = function () {
   var mics = Film.stream.getAudioTracks();
   if (mics.length) {
     try {
+      /* the voice: rumble out, evened up, auto-levelled, then a limiter so it can never clip */
       Film.micSrc = ctx.createMediaStreamSource(new MediaStream(mics));
-      var mg = ctx.createGain(); mg.gain.value = 1.5;
-      Film.micSrc.connect(mg); mg.connect(recDest);
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.7;
+      var lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 250; lo.gain.value = -3;
+      var lv = ctx.createDynamicsCompressor(); lv.threshold.value = -30; lv.knee.value = 18; lv.ratio.value = 4; lv.attack.value = 0.008; lv.release.value = 0.25;
+      Film.mg = ctx.createGain(); Film.mg.gain.value = 1;
+      var lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
+      Film.an = ctx.createAnalyser(); Film.an.fftSize = 1024; Film.buf = new Float32Array(1024);
+      Film.micSrc.connect(hp); hp.connect(lo); lo.connect(lv); lv.connect(Film.mg); Film.mg.connect(lim); lim.connect(recDest);
+      Film.mg.connect(Film.an);
+      Film.gain = 1; Film.band = 0.8;
     } catch (e) {}
   }
   Film.out = new MediaStream(tracks.filter(Boolean));
@@ -2416,6 +2424,20 @@ Film.begin = function (sec) {
   Film.rec = r; Film.sec = sec;
   /* the new one is already running before the old one stops, so nothing is lost at the join */
   if (old && old.state !== 'inactive') { old.stop(); }
+};
+/* a slow volume rider: nudges the voice towards a steady level, and eases the band back while someone is singing */
+Film.level = function () {
+  if (!Film.an || !Film.mg || !ctx) { return; }
+  Film.an.getFloatTimeDomainData(Film.buf);
+  var sum = 0, n = Film.buf.length;
+  for (var i = 0; i < n; i++) { sum += Film.buf[i] * Film.buf[i]; }
+  var rms = Math.sqrt(sum / n) / Math.max(0.05, Film.gain), t = ctx.currentTime;
+  if (rms > 0.01) {
+    var want = Math.max(0.35, Math.min(2.5, 0.11 / rms));
+    Film.gain += (want - Film.gain) * (want < Film.gain ? 0.08 : 0.01);
+    Film.mg.gain.setTargetAtTime(Film.gain, t, 0.1);
+  }
+  if (bandRec) { bandRec.gain.setTargetAtTime(rms > 0.02 ? 0.55 : 0.8, t, rms > 0.02 ? 0.08 : 0.5); }
 };
 Film.hold = function (paused) {
   var r = Film.rec;
@@ -2454,6 +2476,7 @@ Film.tick = function (L, toStart, bpb, tl, LB) {
   if (!Film.live || Film.ended) { return; }
   var want = L < 0 ? (toStart <= bpb ? 0 : -1) : (L >> 2);
   if (want >= 0 && want !== Film.sec) { Film.begin(want); }
+  Film.level();
   Film.draw(L, toStart, bpb, tl);
 };
 var FILM_NAMES = ['Verse 1', 'Chorus', 'Verse 2', 'Chorus'];
