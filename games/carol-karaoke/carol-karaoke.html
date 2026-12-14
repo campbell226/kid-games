@@ -267,34 +267,57 @@ button:focus{outline:none}
 <!-- One song per "=" line: Title|style|key|bpm|progression|hero[|real].  Then twelve lines:
      verse one (4), chorus (4), verse two (4).  The chorus is sung again at the end.
      A trailing |real puts the song on the "Real songs" tab (public-domain words only);
-     the rest are the silly originals.  Real songs come first in the file. -->
+     the rest are the silly originals.  Real songs come first in the file.
+     A real song also carries its own music, as @ lines in ABC notation (see parseABC):
+       @L 8 or 4      the note unit: 8 = an eighth note, 4 = a quarter (one beat)
+       @K G           the key signature
+       @pre ...       notes before the first bar (a pick-up), if the tune starts on one
+       @V @C          the verse and the chorus, 8 bars each; any pick-up into the next section
+                      sits at the end of the last bar.  @V2 is the second verse if its music
+                      differs, @Ce the last chorus if its ending differs.
+     The words are sung one syllable to a note, in order, across the whole song: split words
+     with hyphens (mer-ry) and put a lone _ where a note carries on without a new syllable.
+     The tunes and chords were checked against two published transcriptions of each
+     (Paul Hardy's Xmas Tunebook, and the BBC's Singing Together for We Wish You;
+     the University of Calgary's Jingle Bells ABC).  Both songs are public domain. -->
 <script id="songs-data" type="text/plain">
-=We Wish You a Merry Christmas|waltz|G|108|0|pudding|real
-We wish you a merry Christmas
-We wish you a merry Christmas
-We wish you a merry Christmas
-And a happy new year
-Good tidings we bring
+=We Wish You a Merry Christmas|waltz|G|132|0|pudding|real
+@L 8
+@K G
+@pre "G" D2
+@V "G" G2 GAGF | "C" E2 C2 E2 | "A7" A2 ABAG | "D" F2 D2 D2 | "B7" B2 BcBA | "Em" G2 E2 DD | "C" E2 A2 "D7" F2 | "G" G4 D2
+@C "G" G2 G2 G2 | "D" F4 F2 | "A7" G2 F2 E2 | "D7" D4 A2 | "G" B2 AA GG | "D" d2 D2 DD | "C" E2 A2 "D7" F2 | "G" G4 D2
+@Ce "G" G2 G2 G2 | "D" F4 F2 | "A7" G2 F2 E2 | "D7" D4 A2 | "G" B2 AA GG | "D" d2 D2 DD | "C" E2 A2 "D7" F2 | "G" G6
+We wish you a mer-ry Christ-mas
+We wish you a mer-ry Christ-mas
+We wish you a mer-ry Christ-mas
+And a hap-py new year
+Good ti-dings we bring
 To you and your kin
-Good tidings for Christmas
-And a happy new year
-Now bring us some figgy pudding
-Now bring us some figgy pudding
-Now bring us some figgy pudding
-And bring it out here
-=Jingle Bells|jingle|G|116|0|reindeer|real
-Dashing through the snow
-In a one-horse open sleigh
+We wish you a mer-ry Christ-mas
+And a hap-py new year
+Now bring us some fig-gy pud-ding
+Now bring us some fig-gy pud-ding
+Now bring us some fig-gy pud-ding
+And bring some right out here
+=Jingle Bells|jingle|G|120|0|reindeer|real
+@L 4
+@K G
+@V "G" D B A G | D3 D/D/ | D B A G | "C" E4 | "Am" E c B A | "D7" F4 | d d c A | "G" B4
+@V2 "G" D B A G | D4 | D B A G | "C" E3 E | "Am" E c B A | "G" d d d3/2 d/ | "D7" e d c A | "G" G2 z2
+@C "G" B B B2 | B B B2 | B d G3/2 A/ | B4 | "C" c c c3/2 c/ | "G" c B B B/ B/ | "D7" d d c A | "G" G4
+Dash-ing through the snow
+In a one horse o-pen sleigh
 O'er the fields we go
-Laughing all the way
-Jingle bells, jingle bells
-Jingle all the way
+Laugh-ing all the way
+Jin-gle bells, jin-gle bells
+Jin-gle all the way
 Oh what fun it is to ride
-In a one-horse open sleigh
-Bells on bobtail ring
-Making spirits bright
+In a one horse o-pen sleigh
+Bells on bob-tail ring
+Mak-ing spir-its bright
 What fun it is to ride and sing
-A sleighing song tonight
+A sleigh-ing song to-night
 =The Sprout Disco|disco|G|116|2|sprout
 A sprout rolled off the dinner plate
 It wiggled to the door
@@ -1714,9 +1737,50 @@ function parseSongs(txt) {
       var h = l.slice(1).split('|');
       cur = { title: h[0].trim(), style: h[1].trim(), key: h[2].trim(), bpm: +h[3], prog: +h[4], hero: h[5].trim(), real: (h[6] || '').trim() === 'real', lines: [] };
       out.push(cur);
+    } else if (l.charAt(0) === '@' && cur) {
+      /* a real song's score: @L @K @pre @V @V2 @C @Ce, each in ABC notation */
+      var d = /^@(\w+)\s+(.*)$/.exec(l);
+      if (d) { (cur.score = cur.score || {})[d[1]] = d[2]; }
     } else if (cur) { cur.lines.push(l); }
   });
   return out.filter(function (s) { return s.lines.length === 12; });
+}
+
+/* =====================================================================
+   Scores: a real song carries its own tune, chords and timing, written in
+   ABC notation (the plain-text music format; it is how the public-domain
+   carol tunes are transcribed).  Notes are read here; "G" in quotes is a
+   chord; z is a rest.  The words are matched to the notes in order, one
+   syllable per note: a hyphen splits a word into syllables, and a lone _
+   in the words skips a note (a long note sung over two).
+   ===================================================================== */
+var LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+var KEYSIG = { C: {}, G: { F: 1 }, D: { F: 1, C: 1 }, A: { F: 1, C: 1, G: 1 }, F: { B: -1 }, Bb: { B: -1, E: -1 }, Eb: { B: -1, E: -1, A: -1 }, Em: { F: 1 }, Am: {} };
+function parseABC(src, unit, key) {
+  var ks = KEYSIG[key] || {}, t = 0, notes = [], chords = [], i = 0, n = src.length, c;
+  while (i < n) {
+    c = src.charAt(i);
+    if (c === ' ' || c === '\t' || c === '|' || c === ':' || c === ']' || c === '[') { i++; continue; }
+    if (c === '"') { var j = src.indexOf('"', i + 1); chords.push({ t: t, name: src.slice(i + 1, j) }); i = j + 1; continue; }
+    var acc = 0, explicit = false;
+    while ((c = src.charAt(i)) === '^' || c === '_' || c === '=') { if (c === '^') { acc++; } else if (c === '_') { acc--; } explicit = true; i++; }
+    var up = c.toUpperCase(), lower = c !== up, rest = up === 'Z';
+    if (!rest && !(up in LETTER)) { throw new Error('ABC: unexpected "' + c + '" near ' + src.slice(Math.max(0, i - 12), i + 12)); }
+    i++;
+    var oct = 0;
+    while ((c = src.charAt(i)) === "'" || c === ',') { oct += c === "'" ? 1 : -1; i++; }
+    var num = '', slashes = 0, den = '';
+    while ((c = src.charAt(i)) >= '0' && c <= '9') { num += c; i++; }
+    while (src.charAt(i) === '/') { slashes++; i++; }
+    while ((c = src.charAt(i)) >= '0' && c <= '9') { den += c; i++; }
+    var dur = unit * (num ? +num : 1) / (den ? +den : slashes ? Math.pow(2, slashes) : 1);
+    if (!rest) {
+      var semis = explicit ? acc : (ks[up] || 0);
+      notes.push({ t: t, d: dur, m: 60 + LETTER[up] + semis + (lower ? 12 : 0) + oct * 12 });
+    }
+    t += dur;
+  }
+  return { notes: notes, chords: chords, len: t };
 }
 var SONGS = parseSongs($('songs-data').textContent);
 
@@ -1788,6 +1852,107 @@ function buildBars(song, S) {
   }
   bars.push({ kind: 'out', chord: chordFor(minor ? 'i' : 'I', kp, S.jazz) });
   return bars;
+}
+
+/* ---------- a real song: its own tune, chords and word timing ---------- */
+function chordByName(name) {
+  var m = /^([A-G])([#b]?)(m?)(7?)/.exec(name);
+  if (!m) { return chordFor('I', 0); }
+  var pc = (LETTER[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+  var q = m[4] && !m[3] ? 'd' : m[3] ? 'm' : 'M';
+  var iv = q === 'm' ? [0, 3, 7] : q === 'd' ? [0, 4, 7, 10] : [0, 4, 7];
+  /* voiced low (48 to 59) so the tune sits clear above the chords */
+  var tones = iv.map(function (n) { return 48 + (pc + n) % 12; }).sort(function (a, b) { return a - b; });
+  return { pc: pc, q: q, tones: tones, bass: 36 + pc, third: q === 'm' ? 3 : 4 };
+}
+var LINE_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 6, 7];
+/* Fills in cur.bars, cur.lines, cur.lead for a song that has a score.
+   Returns a note on anything that does not add up. */
+function buildReal(song, S) {
+  var sc = song.score, unit = 4 / (+sc.L || 4), key = (sc.K || 'C').trim(), bpb = S.bpb, intro = introOf(S);
+  function P(s) { return s ? parseABC(s, unit, key) : null; }
+  var pre = P(sc.pre), V = P(sc.V), C = P(sc.C), V2 = P(sc.V2) || V, Ce = P(sc.Ce) || C;
+  var secs = [V, C, V2, Ce], at = 0, secStart = [], notes = [], chords = [], preLen = pre ? pre.len : 0;
+  if (pre) {
+    pre.notes.forEach(function (x) { notes.push({ t: x.t - preLen, d: x.d, m: x.m }); });
+    pre.chords.forEach(function (x) { chords.push({ t: x.t - preLen, name: x.name }); });
+  }
+  secs.forEach(function (s) {
+    secStart.push(at);
+    s.notes.forEach(function (x) { notes.push({ t: at + x.t, d: x.d, m: x.m }); });
+    s.chords.forEach(function (x) { chords.push({ t: at + x.t, name: x.name }); });
+    at += s.len;
+  });
+  var total = at, problem = '';
+  if (Math.abs(total / bpb - Math.round(total / bpb)) > 1e-6) { problem += 'song is ' + total + ' beats, not whole bars. '; }
+
+  /* words to notes */
+  var lines = [], ni = 0;
+  LINE_ORDER.forEach(function (ix, j) {
+    var words = [], starts = [], first = null;
+    song.lines[ix].split(/\s+/).forEach(function (tk) {
+      if (tk === '_') { ni++; return; }
+      var parts = tk.split('-'), nt = notes[ni];
+      if (!nt) { problem += 'ran out of notes at "' + tk + '" (line ' + (j + 1) + '). '; ni += parts.length; return; }
+      if (first === null) { first = nt.t; }
+      words.push(parts.join('')); starts.push(nt.t);
+      ni += parts.length;
+    });
+    lines.push({ text: words.join(' '), words: words, starts: starts, chorus: Math.floor(j / 4) % 2 === 1, start: first === null ? 0 : first });
+  });
+  if (ni !== notes.length) { problem += 'words use ' + ni + ' notes of ' + notes.length + '. '; }
+  lines.forEach(function (ln, j) {
+    var s0 = ln.start;
+    ln.starts = ln.starts.map(function (x) { return x - s0; });
+    ln.len = (j < 15 ? lines[j + 1].start : total) - s0;
+  });
+
+  /* chords: the one sounding at a moment is the latest named before it */
+  chords.sort(function (a, b) { return a.t - b.t; });
+  function chordAt(t) {
+    var nm = chords.length ? chords[0].name : 'C';
+    for (var k = 0; k < chords.length && chords[k].t <= t + 1e-6; k++) { nm = chords[k].name; }
+    return chordByName(nm);
+  }
+  function barChords(beat) {   /* what plays in the bar that starts at this beat */
+    var out = [{ st: 0, chord: chordAt(beat) }];
+    chords.forEach(function (x) {
+      var st = Math.round((x.t - beat) * 4);
+      if (st > 0 && st < bpb * 4) { out.push({ st: st, chord: chordByName(x.name) }); }
+    });
+    return out;
+  }
+  var nBars = Math.round(total / bpb), bars = [], k, b;
+  var cStart = secStart[1] + C.len - intro * bpb;   /* the intro borrows the end of the chorus */
+  for (k = 0; k < intro; k++) {
+    bars.push({ kind: 'intro', chorus: false, lite: k === 0, chords: barChords(cStart + k * bpb), fill: k === intro - 1 });
+  }
+  for (b = 0; b < nBars; b++) {
+    var beat0 = b * bpb, sec = 0;
+    for (k = 0; k < 4; k++) { if (secStart[k] <= beat0 + 1e-6) { sec = k; } }
+    var chorus = sec % 2 === 1, secEnd = sec < 3 ? secStart[sec + 1] : total;
+    bars.push({ kind: chorus ? 'c' : 'v', chorus: chorus, chords: barChords(beat0), fill: !chorus && beat0 + bpb >= secEnd - 1e-6, crash: chorus && Math.abs(beat0 - secStart[sec]) < 1e-6 });
+  }
+  var lastName = chords.length ? chords[chords.length - 1].name : 'C';
+  var home = chordByName(lastName.replace(/7$/, ''));
+  bars.push({ kind: 'out', chord: home });
+
+  /* the tune, keyed by the step it starts on */
+  var lead = {};
+  notes.forEach(function (x) {
+    var key2 = Math.round((intro * bpb + x.t) * 4);
+    (lead[key2] = lead[key2] || []).push({ m: x.m, d: x.d });
+  });
+  cur.bars = bars; cur.lines = lines; cur.lead = lead; cur.nBars = nBars; cur.songBeats = total;
+  return problem;
+}
+/* Everything a song needs once it is chosen: its bars, its lines, its length. */
+function prepare(song, S) {
+  cur.lead = null;
+  if (song.score) { cur.problem = buildReal(song, S); if (cur.problem) { try { console.warn('Carol Karaoke: ' + song.title + ': ' + cur.problem); } catch (e) {} } }
+  else { cur.bars = buildBars(song, S); cur.lines = buildLines(song, S); cur.nBars = 32; cur.songBeats = 32 * S.bpb; }
+  cur.total = (cur.intro + cur.nBars + 1) * S.steps;
+  cur.endBeat = (cur.intro + cur.nBars + 1) * S.bpb;
 }
 
 /* =====================================================================
@@ -1919,6 +2084,25 @@ function brass(t, midis, v, dur) {
   midis.forEach(function (m) { osc('sawtooth', hz(m), t, dur, lp, -5); osc('sawtooth', hz(m), t, dur, lp, 5); });
   lp.connect(g); route(g, 0.12);
 }
+/* the tune of a real song: a soft flute-and-bell voice, clear of the chords */
+function lead(t, m, dur) {
+  var f = hz(m), d = Math.max(0.12, dur * 0.94), pk = 0.17;
+  var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400;
+  var g = ctx.createGain();
+  g.gain.value = 0.0001;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(pk, t + 0.025);
+  g.gain.linearRampToValueAtTime(pk * 0.72, t + Math.max(0.05, d - 0.06));
+  g.gain.linearRampToValueAtTime(0.0001, t + d + 0.07);
+  var o = osc('triangle', f, t, d + 0.1, lp);
+  var o2g = ctx.createGain(); o2g.gain.value = 0.22; osc('sine', f * 2, t, d + 0.1, o2g); o2g.connect(lp);
+  if (d > 0.55 && !RM) {   /* a held note gently wavers */
+    var lfo = ctx.createOscillator(), lg = ctx.createGain();
+    lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(7, t + 0.45);
+    lfo.connect(lg); lg.connect(o.detune); lfo.start(t); lfo.stop(t + d + 0.15);
+  }
+  lp.connect(g); route(g, 0.25);
+}
 function chordInst(name, t, tones, v, dur) {
   if (name === 'power') { return; }
   if (name === 'accordion') { return accordion(t, tones, v, dur); }
@@ -1977,7 +2161,7 @@ function buildLines(song, S) {
     var words = song.lines[ix].split(/\s+/), sy = words.map(syl), n = sy.reduce(function (a, b) { return a + b; }, 0);
     var sp = (L - 1.6) / n, pos = 0.25, starts = [];
     sy.forEach(function (c) { starts.push(pos); pos += c * sp; });
-    return { text: song.lines[ix], words: words, starts: starts, chorus: Math.floor(j / 4) % 2 === 1 };
+    return { text: song.lines[ix], words: words, starts: starts, chorus: Math.floor(j / 4) % 2 === 1, start: j * L, len: L };
   });
 }
 
@@ -1995,8 +2179,14 @@ function playStep(bar, st, t) {
     return;
   }
   if (S.swing && S.steps === 16 && st % 4 === 2) { t += S.swing * cur.stepDur; }
-  var ch2 = info.chord, chorus = info.chorus, n = ch2.tones.length;
+  var ch2 = info.chord, chorus = info.chorus;
+  if (info.chords) { ch2 = info.chords[0].chord; for (var ci = 1; ci < info.chords.length; ci++) { if (info.chords[ci].st <= st) { ch2 = info.chords[ci].chord; } } }
+  var n = ch2.tones.length;
   var sd = cur.stepDur;
+  if (cur.lead) {
+    var ln = cur.lead[bar * S.steps + st];
+    if (ln) { ln.forEach(function (x) { lead(t, x.m, x.d * cur.spb); }); }
+  }
   if (info.crash && st === 0) { crash(t); }
   if (info.fill && st >= 12 && S.steps === 16) { snare(t, 0.5 + (st - 12) * 0.18); }
   else {
@@ -2010,7 +2200,7 @@ function playStep(bar, st, t) {
     else { hat(t, vol(c), S === STY.disco); }
   }
   if (!info.lite && (p = S.bells) && (c = p.charAt(st)) !== '.') {
-    if (S === STY.waltz || S === STY.march) { if (chorus) { glock(t, ch2.tones[n - 1] + 12, 0.8); } }
+    if (S === STY.waltz || S === STY.march) { if (chorus && !cur.lead) { glock(t, ch2.tones[n - 1] + 12, 0.8); } }
     else { sleigh(t, vol(c)); }
   }
   if ((p = S.bass) && (c = p.charAt(st)) !== '.') {
@@ -2023,13 +2213,13 @@ function playStep(bar, st, t) {
     if (S.ci === 'power') { power(t, 48 + ch2.pc, 1, sd * 1.7); }
     else { chordInst(S.ci, t, ch2.tones, vol(c), sd * (S.ci === 'brass' ? 1.6 : S.ci === 'accordion' ? 1.8 : 3.6)); }
   }
-  if ((p = S.arp) && p.charAt(st) !== '.') {
+  if (!cur.lead && (p = S.arp) && p.charAt(st) !== '.') {
     var k = Math.floor(st / 2);
     var order = [0, 1, 2, 1, 2, 1, 0, 1];
     glock(t, ch2.tones[order[k % 8] % n] + 12, 0.7);
   }
   if ((p = S.pad) && p.charAt(st) !== '.') { pad(t, ch2.tones, chorus ? 1.2 : 0.8, sd * S.steps); }
-  if (chorus && (p = S.spark) && p.charAt(st) !== '.') {
+  if (chorus && !cur.lead && (p = S.spark) && p.charAt(st) !== '.') {
     var seqk = (bar * S.steps + st) / 2;
     glock(t, ch2.tones[Math.floor(seqk) % n] + 24, 0.55);
   }
@@ -2182,7 +2372,7 @@ function heard() {
 function frame() {
   raf = requestAnimationFrame(frame);
   if (!cur || !ctx) { return; }
-  var S = cur.S, st = heard() - cur.t0, spb = cur.spb, bpb = S.bpb, LB = 2 * bpb;
+  var S = cur.S, st = heard() - cur.t0, spb = cur.spb, bpb = S.bpb;
   var beat = st / spb, bf = ((beat % 1) + 1) % 1;
   if (!RM) {
     for (var i = 0; i < 3; i++) {
@@ -2192,21 +2382,24 @@ function frame() {
       castEls[i].style.transform = 'translateY(' + (-h * amp).toFixed(2) + 'vh) rotate(' + sway.toFixed(1) + 'deg) scale(' + (1 + (1 - h) * 0.03).toFixed(3) + ',' + (1 - (1 - h) * 0.035).toFixed(3) + ')';
     }
   }
-  var introBeats = cur.intro * bpb, toStart = introBeats - beat;
-  var L = toStart > 0 ? -1 : Math.floor((beat - introBeats) / LB);
-  if (L >= 16) { finish(); return; }
+  /* each line has its own start and length: the song's own phrasing, not a fixed two bars */
+  var introBeats = cur.intro * bpb, rel = beat - introBeats, Ls = cur.lines, L = -1;
+  for (var lq = 0; lq < 16; lq++) { if (rel >= Ls[lq].start - 1e-6) { L = lq; } else { break; } }
+  if (rel >= cur.songBeats - 1e-6) { finish(); return; }
+  var toStart = Ls[0].start - rel, LB = Ls[L < 0 ? 0 : L].len;
   if (cur.shown !== L) { cur.shown = L; setLineWords(L); }
-  var tl = L < 0 ? -toStart : beat - introBeats - L * LB;
+  var tl = L < 0 ? -toStart : rel - Ls[L].start;
   var pos;
   if (L < 0) { pos = RM ? 0 : -0.55 + 0.55 * sm((2 - toStart) / 2); }
   else { pos = L + ((RM || L >= 15) ? 0 : sm((tl - (LB - 1.6)) / 1.2)); }
   layoutLines(pos);
 
   /* the 1-2-3-4 only for the last bar of the intro */
-  var counting = L < 0 && toStart <= bpb;
+  var barLeft = introBeats - beat;   /* beats to the first full bar; a song that starts on a pick-up has its first word before it */
+  var counting = L < 0 && barLeft <= bpb;
   stage.classList.toggle('counting', counting);
   if (counting) {
-    var nb = Math.max(0, Math.min(bpb - 1, Math.floor(bpb - toStart)));
+    var nb = Math.max(0, Math.min(bpb - 1, Math.floor(bpb - barLeft)));
     for (var d = 0; d < 4; d++) {
       countEl.children[d].style.display = d < bpb ? '' : 'none';
       countEl.children[d].classList.toggle('on', d === nb);
@@ -2217,7 +2410,7 @@ function frame() {
   var box = lyr.getBoundingClientRect(), bx = 0, by = 0, show = true, hopH = 0.03 * window.innerHeight;
   function wp(el) { var r = el.getBoundingClientRect(); return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height * 0.12 }; }
   if (L < 0) {
-    if (toStart > bpb) { show = false; } else { var q0 = wp(cur.W[0][0]); bx = q0.x; by = q0.y; }
+    if (barLeft > bpb) { show = false; } else { var q0 = wp(cur.W[0][0]); bx = q0.x; by = q0.y; }
   } else {
     var line = cur.lines[L], ws = cur.W[L], n = ws.length, a = -1;
     for (var w = 0; w < n; w++) {
@@ -2271,9 +2464,8 @@ function playSong(i, mode, seek) {
   stopSong();
   var song = SONGS[i], S = STY[song.style] || STY.jingle;
   var spb = spbOf(song), intro = introOf(S);
-  cur = { i: i, mode: mode || 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, intro: intro, total: (intro + 33) * S.steps, endBeat: (intro + 33) * S.bpb, shown: -9 };
-  cur.bars = buildBars(song, S);
-  cur.lines = buildLines(song, S);
+  cur = { i: i, mode: mode || 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, intro: intro, shown: -9 };
+  prepare(song, S);
   buildLyricDom(); resetSprites();
   master.gain.value = 0.85 * (S.mix || 1);
   cur.t0 = ctx.currentTime + 0.4 - (seek || 0);
@@ -2506,12 +2698,20 @@ function renderOffline(i, secs) {
   var song = SONGS[i], S = STY[song.style] || STY.jingle, spb = spbOf(song), intro = introOf(S);
   var oc = new OfflineAudioContext(2, Math.ceil(44100 * secs), 44100);
   var keep = ctx; ctx = null; initAudio(oc);
-  cur = { i: i, mode: 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, intro: intro, total: (intro + 33) * S.steps };
-  cur.bars = buildBars(song, S); cur.t0 = 0.1; master.gain.value = 0.85 * (S.mix || 1);
+  cur = { i: i, mode: 'one', song: song, S: S, spb: spb, stepDur: spb / 4, barDur: spb * S.bpb, intro: intro };
+  prepare(song, S); cur.t0 = 0.1; master.gain.value = 0.85 * (S.mix || 1);
   for (var n = 0; n < cur.total && cur.t0 + n * cur.stepDur < secs; n++) { playStep(Math.floor(n / S.steps), n % S.steps, cur.t0 + n * cur.stepDur); }
   return oc.startRendering().then(function (buf) { cur = null; ctx = keep; return buf; });
 }
-window.__karaoke = { songs: SONGS, start: startSong, state: function () { return cur; }, render: renderOffline, sty: STY,
+/* Builds a song's timing without playing it, to check a score adds up: returns { problem, lines, ... }. */
+function checkSong(i) {
+  var song = SONGS[i], S = STY[song.style] || STY.jingle, keep = cur;
+  cur = { S: S, intro: introOf(S), spb: spbOf(song) };
+  prepare(song, S);
+  var r = { problem: cur.problem || '', lines: cur.lines, nBars: cur.nBars, songBeats: cur.songBeats, lead: cur.lead, bars: cur.bars };
+  cur = keep; return r;
+}
+window.__karaoke = { songs: SONGS, check: checkSong, start: startSong, state: function () { return cur; }, render: renderOffline, sty: STY,
   sprite: function (i, p) { var d = SPR[i], el = document.createElement('div'); el.className = 'sp' + (d.cls ? ' ' + d.cls : ''); el.style.height = d.s + 'vh'; el.style.width = (d.s * d.w) + 'vh'; el.innerHTML = d.html; spriteLayer.appendChild(el); var r = d.f(p, p * d.dur); el.style.transform = 'translate(' + r[0] + 'vw,' + r[1] + 'vh) rotate(' + r[2] + 'deg) scale(' + r[3] + ',' + r[4] + ')'; return SPR.length; } };
 })();
 </script>
