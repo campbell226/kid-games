@@ -24,6 +24,11 @@ button:focus{outline:none}
 .big.g{background:#2f9e5b;box-shadow:0 .2em 0 #1d6a3a}
 .big svg{width:1.5em;height:1.5em}
 .big:focus,.big:hover,.rb:focus,.rb:hover{transform:scale(1.08);outline:.18em solid var(--gold);outline-offset:.1em}
+.tabs{display:flex;gap:1.6vw;margin:0 0 2.4vh}
+.tab{padding:.45em 1.4em;border-radius:999px;font-size:clamp(18px,2.2vw,36px);font-weight:700;background:rgba(255,255,255,.14);box-shadow:0 .2em 0 rgba(0,0,0,.28);transition:transform .12s}
+.tab[aria-selected="true"]{background:var(--gold);color:#3a2300;box-shadow:0 .2em 0 #b8860b}
+.tab:focus,.tab:hover{transform:scale(1.06);outline:.18em solid var(--gold);outline-offset:.1em}
+.card[hidden]{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(150px,16vw,300px),1fr));gap:1.6vw}
 .card{position:relative;display:flex;flex-direction:column;align-items:center;gap:.5em;padding:.7em .6em .8em;border-radius:1.2em;background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.07));box-shadow:0 .3em 0 rgba(0,0,0,.28);font-size:clamp(14px,1.45vw,26px);font-weight:700;text-align:center;line-height:1.15;transition:transform .12s,background .12s;min-height:14.5em}
 .card:focus,.card:hover{transform:scale(1.07);background:linear-gradient(180deg,rgba(255,225,120,.5),rgba(255,255,255,.14));outline:.2em solid var(--gold);outline-offset:.1em;z-index:3}
@@ -227,6 +232,10 @@ button:focus{outline:none}
     <button class="big" id="shuf" aria-label="Shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c6 0 6 10 12 10h2M3 17h4c2 0 3.4-1.3 4.4-3M13 8.6C14 7.6 15.4 7 17 7h4"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>Shuffle</button>
     <button class="big g" id="all" aria-label="Play all"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4l14 8-14 8z"/></svg>Play all</button>
   </div>
+  <div class="tabs" role="tablist">
+    <button class="tab" type="button" role="tab" data-t="real" aria-selected="true">Real songs</button>
+    <button class="tab" type="button" role="tab" data-t="silly" aria-selected="false">Silly songs</button>
+  </div>
   <div class="grid" id="grid"></div>
 </main>
 
@@ -255,9 +264,37 @@ button:focus{outline:none}
 </section>
 
 
-<!-- One song per "=" line: Title|style|key|bpm|progression|hero.  Then twelve lines:
-     verse one (4), chorus (4), verse two (4).  The chorus is sung again at the end. -->
+<!-- One song per "=" line: Title|style|key|bpm|progression|hero[|real].  Then twelve lines:
+     verse one (4), chorus (4), verse two (4).  The chorus is sung again at the end.
+     A trailing |real puts the song on the "Real songs" tab (public-domain words only);
+     the rest are the silly originals.  Real songs come first in the file. -->
 <script id="songs-data" type="text/plain">
+=We Wish You a Merry Christmas|waltz|G|108|0|pudding|real
+We wish you a merry Christmas
+We wish you a merry Christmas
+We wish you a merry Christmas
+And a happy new year
+Good tidings we bring
+To you and your kin
+Good tidings for Christmas
+And a happy new year
+Now bring us some figgy pudding
+Now bring us some figgy pudding
+Now bring us some figgy pudding
+And bring it out here
+=Jingle Bells|jingle|G|116|0|reindeer|real
+Dashing through the snow
+In a one-horse open sleigh
+O'er the fields we go
+Laughing all the way
+Jingle bells, jingle bells
+Jingle all the way
+Oh what fun it is to ride
+In a one-horse open sleigh
+Bells on bobtail ring
+Making spirits bright
+What fun it is to ride and sing
+A sleighing song tonight
 =The Sprout Disco|disco|G|116|2|sprout
 A sprout rolled off the dinner plate
 It wiggled to the door
@@ -1675,7 +1712,7 @@ function parseSongs(txt) {
     if (!l) { return; }
     if (l.charAt(0) === '=') {
       var h = l.slice(1).split('|');
-      cur = { title: h[0].trim(), style: h[1].trim(), key: h[2].trim(), bpm: +h[3], prog: +h[4], hero: h[5].trim(), lines: [] };
+      cur = { title: h[0].trim(), style: h[1].trim(), key: h[2].trim(), bpm: +h[3], prog: +h[4], hero: h[5].trim(), real: (h[6] || '').trim() === 'real', lines: [] };
       out.push(cur);
     } else if (cur) { cur.lines.push(l); }
   });
@@ -2282,13 +2319,21 @@ function finish() {
 }
 function goNext() {
   var mode = cur ? cur.mode : 'one', i = cur ? cur.i : 0, n;
-  if (mode === 'shuffle') { n = randomOther(i); } else { n = (i + 1) % SONGS.length; }
+  if (mode === 'shuffle') { n = randomOther(i); } else { n = nextInGroup(i); }
   hardStop(); startSong(n, mode);
 }
+/* Next, Play all and Shuffle stay inside one tab: real songs or silly ones */
+function nextInGroup(i) {
+  var g = SONGS[i].real, n = SONGS.length;
+  for (var d = 1; d <= n; d++) { var k = (i + d) % n; if (SONGS[k].real === g) { return k; } }
+  return i;
+}
 function randomOther(i) {
+  var g = i >= 0 ? SONGS[i].real : tab === 'real';
   var sung = loadSung(), pool = [];
-  for (var k = 0; k < SONGS.length; k++) { if (k !== i && sung.indexOf(k) < 0) { pool.push(k); } }
-  if (!pool.length) { for (var k2 = 0; k2 < SONGS.length; k2++) { if (k2 !== i) { pool.push(k2); } } }
+  for (var k = 0; k < SONGS.length; k++) { if (SONGS[k].real === g && k !== i && sung.indexOf(k) < 0) { pool.push(k); } }
+  if (!pool.length) { for (var k2 = 0; k2 < SONGS.length; k2++) { if (SONGS[k2].real === g && k2 !== i) { pool.push(k2); } } }
+  if (!pool.length) { pool.push(i >= 0 ? i : 0); }
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function toMenu() {
@@ -2297,7 +2342,7 @@ function toMenu() {
   stage.classList.remove('over', 'paused');
   try { history.state && history.state.ck ? history.back() : history.replaceState(null, '', location.pathname); } catch (e) {}
   refreshSung();
-  var f = document.querySelector('.card.last') || document.querySelector('.card');
+  var f = document.querySelector('.card.last:not([hidden])') || document.querySelector('.card:not([hidden])');
   if (f) { f.focus(); }
 }
 function togglePause() {
@@ -2307,9 +2352,25 @@ function togglePause() {
 }
 
 /* ---------- remember which songs have been sung ---------- */
-function loadSung() { try { return JSON.parse(localStorage.getItem('carol-karaoke-sung')) || []; } catch (e) { return []; } }
+/* Saved by title, so adding songs never shifts the ticks. The old key held the
+   number of each silly song in the order they used to be in. */
+function sungTitles() {
+  try {
+    var t = JSON.parse(localStorage.getItem('carol-karaoke-sung2'));
+    if (t) { return t; }
+    var old = JSON.parse(localStorage.getItem('carol-karaoke-sung')) || [], silly = SONGS.filter(function (s) { return !s.real; });
+    return old.map(function (n) { return silly[n] && silly[n].title; }).filter(Boolean);
+  } catch (e) { return []; }
+}
+function loadSung() {
+  var t = sungTitles(), out = [];
+  SONGS.forEach(function (s, i) { if (t.indexOf(s.title) >= 0) { out.push(i); } });
+  return out;
+}
 function markSung(i) {
-  var s = loadSung(); if (s.indexOf(i) < 0) { s.push(i); try { localStorage.setItem('carol-karaoke-sung', JSON.stringify(s)); } catch (e) {} }
+  var t = sungTitles(), n = SONGS[i].title;
+  if (t.indexOf(n) < 0) { t.push(n); }
+  try { localStorage.setItem('carol-karaoke-sung2', JSON.stringify(t)); } catch (e) {}
 }
 function refreshSung() {
   var s = loadSung();
@@ -2354,19 +2415,30 @@ function confetti() {
 sizeSnow(); initFlakes(); requestAnimationFrame(snowTick);
 
 /* ---------- menu ---------- */
-var grid = $('grid');
+var grid = $('grid'), tab = 'real', seen = { real: 0, silly: 0 };
 SONGS.forEach(function (s, i) {
   var b = document.createElement('button'); b.className = 'card'; b.type = 'button';
-  var bg = CARDBG[i % CARDBG.length];
-  b.innerHTML = '<span class="no">' + (i + 1) + '</span><svg class="st" viewBox="0 0 100 100"><use href="#i-star"/></svg>' +
+  var bg = CARDBG[i % CARDBG.length], no = ++seen[s.real ? 'real' : 'silly'];
+  b.innerHTML = '<span class="no">' + no + '</span><svg class="st" viewBox="0 0 100 100"><use href="#i-star"/></svg>' +
     '<span class="art" style="background:' + bg + '"><svg viewBox="0 0 100 100"><use href="#h-' + s.hero + '"/></svg></span><span class="t"></span>';
   b.lastChild.textContent = s.title;
   b.addEventListener('click', function () { startSong(i, 'one'); });
   grid.appendChild(b);
 });
+function showTab(t) {
+  tab = t;
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.setAttribute('aria-selected', x.getAttribute('data-t') === t ? 'true' : 'false'); });
+  Array.prototype.forEach.call(grid.children, function (c, i) { c.hidden = SONGS[i].real !== (t === 'real'); });
+}
+Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) {
+  x.addEventListener('click', function () { showTab(x.getAttribute('data-t')); });
+});
+showTab('real');
 refreshSung();
 $('shuf').addEventListener('click', function () { startSong(randomOther(-1), 'shuffle'); });
-$('all').addEventListener('click', function () { startSong(0, 'all'); });
+$('all').addEventListener('click', function () {
+  for (var k = 0; k < SONGS.length; k++) { if (SONGS[k].real === (tab === 'real')) { startSong(k, 'all'); return; } }
+});
 $('back').addEventListener('click', toMenu);
 $('songs').addEventListener('click', toMenu);
 $('pause').addEventListener('click', togglePause);
@@ -2382,12 +2454,13 @@ document.addEventListener('visibilitychange', function () {
 /* ---------- remote control / keyboard ---------- */
 function navList() {
   var inMenu = !$('menu').hidden;
-  if (inMenu) { return Array.prototype.slice.call(document.querySelectorAll('#menu .tm')).filter(function (x) { return x.offsetParent; }).concat([$('shuf'), $('all')], Array.prototype.slice.call(grid.children)); }
+  if (inMenu) { return Array.prototype.slice.call(document.querySelectorAll('#menu .tm')).filter(function (x) { return x.offsetParent; }).concat([$('shuf'), $('all')], Array.prototype.slice.call(document.querySelectorAll('.tab')), shownCards()); }
   if (stage.classList.contains('over')) { return [$('again'), $('next'), $('songs')]; }
   return [$('back'), $('pause')];
 }
+function shownCards() { return Array.prototype.filter.call(grid.children, function (c) { return !c.hidden; }); }
 function colsOf() {
-  var c = grid.children, top = c[0].offsetTop, n = 0;
+  var c = shownCards(), top = c[0].offsetTop, n = 0;
   while (n < c.length && c[n].offsetTop === top) { n++; }
   return Math.max(1, n);
 }
@@ -2395,7 +2468,7 @@ document.addEventListener('keydown', function (e) {
   var k = e.key, inMenu = !$('menu').hidden;
   if (inMenu) {
     var list = navList(), at = list.indexOf(document.activeElement), cols = colsOf(), to = -1;
-    var HC = list.length - grid.children.length;
+    var HC = list.length - shownCards().length;
     if (at < 0) { if (/^Arrow/.test(k)) { list[HC].focus(); e.preventDefault(); } return; }
     if (k === 'ArrowRight') { to = at + 1; }
     else if (k === 'ArrowLeft') { to = at - 1; }
