@@ -1,0 +1,2682 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#2a1b12">
+<title>Sunbeam Sett</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #2a1b12; overflow: hidden; color: #fff;
+    touch-action: manipulation; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: ui-rounded, 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  }
+  button { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; background: none; cursor: pointer;
+           -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  [hidden] { display: none !important; }
+
+  .view { position: fixed; inset: 0; display: none; }
+  .view.on { display: block; }
+  .view svg, .view canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  .view canvas { pointer-events: none; }
+
+  #fade { position: fixed; inset: 0; background: #120b07; opacity: 0; pointer-events: none; z-index: 45;
+          transition: opacity 0.22s ease; }
+  #fade.on { opacity: 1; }
+
+  .rb { position: fixed; z-index: 30; display: none; align-items: center; justify-content: center;
+        border-radius: 50%; box-shadow: 0 5px 0 rgba(0,0,0,0.3); }
+  .rb svg { width: 60%; height: 60%; }
+  .rb:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,0.3); }
+  #home { left: calc(max(12px, env(safe-area-inset-left)) + 66px); top: max(12px, env(safe-area-inset-top));
+          width: 54px; height: 54px; background: rgba(40, 26, 18, 0.55); }
+  #go { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+        width: 100px; height: 100px; background: #f0b429; }
+  #home.on, #go.on { display: flex; }
+  #go.on { animation: gopulse 1.3s ease-in-out infinite; }
+  @keyframes gopulse { 0%, 100% { box-shadow: 0 5px 0 rgba(0,0,0,0.3), 0 0 0 0 rgba(255,226,140,0.7); }
+                       50% { box-shadow: 0 5px 0 rgba(0,0,0,0.3), 0 0 0 16px rgba(255,226,140,0); } }
+
+  .hint { animation: hintp 1.15s ease-in-out infinite; }
+  @keyframes hintp { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+  .nx .ring { animation: hintp 1.4s ease-in-out infinite; }
+  .node, .toy, .lamp { cursor: pointer; }
+
+  .pl-parent .pb.pick-on { background: #3a9d4d; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hint, .nx .ring, #go.on { animation: none !important; }
+    .hint, .nx .ring { opacity: 0.85; }
+    #fade { transition: none; }
+  }
+</style>
+</head>
+<body>
+<script>
+// Full screen on the first touch, and a way back if it is off.
+//
+// A browser will not do this by itself: the request has to come out of a
+// gesture the browser counts as user activation, and that list is fussier
+// than it looks. pointerdown only counts when the pointer is a mouse - on
+// a touchscreen it grants nothing at all, which is why listening for it
+// worked on a laptop and did nothing whatever on a tablet. For a finger it
+// is pointerup and touchend that count.
+//
+// Once full screen is on, the automatic asking stops, so leaving it stays
+// left. But leaving it used to mean reloading to get it back, so there is
+// now a small button at the top of the screen that is only there while
+// full screen is off, and takes itself away the moment it is on.
+//
+// An iPhone ignores the lot, because Safari there gives full screen to
+// video and nothing else, so no button is offered. That is what the home
+// screen tags above are for.
+(function () {
+  var el = document.documentElement;
+  var go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!go) { return; }
+  var EVENTS = ['pointerup', 'touchend', 'click', 'mousedown'];
+  var asking = false, done = false, btn = null, i;
+
+  function isFull() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function request() {
+    if (asking || isFull()) { return; }
+    asking = true;
+    try {
+      var p = go.call(el);
+      if (p && p.then) { p.then(function () { asking = false; }, function () { asking = false; }); }
+      else { setTimeout(function () { asking = false; }, 500); }
+    } catch (e) { asking = false; }
+  }
+
+  function stopAuto() {
+    done = true;
+    for (var k = 0; k < EVENTS.length; k++) {
+      document.removeEventListener(EVENTS[k], autoTry, true);
+    }
+  }
+
+  function autoTry() {
+    if (done) { return; }
+    if (isFull()) { stopAuto(); sync(); return; }
+    request();
+  }
+
+  function sync() {
+    var want = !isFull();
+    if (want && !btn && document.body) {
+      btn = document.createElement('button');
+      btn.setAttribute('aria-label', 'Full screen');
+      btn.style.cssText = 'position:fixed;top:5px;left:50%;transform:translateX(-50%);'
+        + 'z-index:30;width:46px;height:46px;padding:0;line-height:0;border:0;'
+        + 'border-radius:14px;background:rgba(255,255,255,0.68);cursor:pointer;'
+        + 'box-shadow:0 1px 5px rgba(0,0,0,0.22);-webkit-tap-highlight-color:transparent;';
+      btn.innerHTML = '<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">'
+        + '<g fill="none" stroke="#40563a" stroke-width="3.4" stroke-linecap="round"'
+        + ' stroke-linejoin="round">'
+        + '<path d="M19 14 H14 V19 M27 14 H32 V19 M19 32 H14 V27 M27 32 H32 V27"/>'
+        + '</g></svg>';
+      btn.addEventListener('click', function (e) { e.stopPropagation(); request(); });
+      document.body.appendChild(btn);
+    }
+    if (btn) { btn.style.display = want ? 'block' : 'none'; }
+  }
+
+  document.addEventListener('fullscreenchange', function () {
+    if (isFull()) { stopAuto(); }
+    sync();
+  });
+  document.addEventListener('webkitfullscreenchange', function () {
+    if (isFull()) { stopAuto(); }
+    sync();
+  });
+  for (i = 0; i < EVENTS.length; i++) {
+    document.addEventListener(EVENTS[i], autoTry, true);
+  }
+  sync();
+})();
+</script>
+<script>
+// Adult gate. The same block sits in every game that has parent controls.
+// A gear in the top-right flashes three times at launch so a grown-up knows
+// it is there, then is invisible. Hold it for 1.5 s and it asks one
+// random question with a number pad. Right opens the controls; wrong
+// closes quietly. It is a speed bump for a button-bashing child, not security.
+// Use: var gearBtn = AdultGate.attach(openParent);
+var AdultGate = (function () {
+  'use strict';
+  var QS = [
+    ['What is 2 to the power 3?', 8],
+    ['What is the first digit of pi?', 3],
+    ['What are the first two digits of pi after the point?', 14],
+    ['How many days are there in a leap year?', 366],
+    ['What is 7 × 8?', 56],
+    ['What is the square root of 144?', 12],
+    ['How many players are on the pitch for one football team?', 11],
+    ['At what temperature in °C does water boil?', 100],
+    ['How many minutes are there in a day?', 1440],
+    ['What is the atomic number of carbon?', 6],
+    ['What is 15% of 200?', 30],
+    ['How many degrees do the angles of a triangle add up to?', 180]
+  ];
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function css(n, s) { n.style.cssText = s; return n; }
+
+  function attach(open) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Parent controls');
+    btn.innerHTML = '<svg viewBox="0 0 40 40" width="100%" height="100%"><path fill="#fff" fill-rule="evenodd" d="M17.5 7.2L18.1 2.6L21.9 2.6L22.5 7.2L27.2 9.2L30.9 6.3L33.7 9.1L30.8 12.8L32.8 17.5L37.4 18.1L37.4 21.9L32.8 22.5L30.8 27.2L33.7 30.9L30.9 33.7L27.2 30.8L22.5 32.8L21.9 37.4L18.1 37.4L17.5 32.8L12.8 30.8L9.1 33.7L6.3 30.9L9.2 27.2L7.2 22.5L2.6 21.9L2.6 18.1L7.2 17.5L9.2 12.8L6.3 9.1L9.1 6.3L12.8 9.2ZM20 13.6a6.4 6.4 0 1 0 0.01 0Z"/></svg>';
+    css(btn, 'position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));' +
+      'width:56px;height:56px;padding:12px;border:0;border-radius:50%;background:rgba(0,0,0,0.35);' +
+      'opacity:0;z-index:40;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;');
+    document.body.appendChild(btn);
+
+    // Three flashes, then gone. Reduced motion: held steady, then a fade.
+    if (btn.animate) {
+      btn.animate(RM
+        ? [{ opacity: 0.8 }, { opacity: 0.8, offset: 0.8 }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity: 0.8, offset: 0.08 }, { opacity: 0, offset: 0.16 },
+           { opacity: 0.8, offset: 0.32 }, { opacity: 0, offset: 0.4 },
+           { opacity: 0.8, offset: 0.56 }, { opacity: 0 }],
+        { duration: RM ? 3000 : 2400, delay: 700, fill: 'none' });
+    }
+
+    var t = 0;
+    function stop() { clearTimeout(t); }
+    btn.addEventListener('pointerdown', function () { stop(); t = setTimeout(ask, 1500); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (e) { btn.addEventListener(e, stop); });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    function ask() {
+      var q = QS[Math.floor(Math.random() * QS.length)], typed = '';
+      var wrap = css(document.createElement('div'),
+        'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(12,24,40,0.6);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
+      var box = css(document.createElement('div'),
+        'background:#fdfaf3;color:#22303f;border-radius:18px;padding:18px;width:min(320px,92vw);' +
+        'box-shadow:0 18px 50px rgba(0,0,0,0.35);text-align:center;');
+      var qt = css(document.createElement('div'), 'font-size:16px;margin-bottom:10px;min-height:46px;');
+      qt.textContent = q[0];
+      var shown = css(document.createElement('div'),
+        'font-size:30px;font-weight:700;height:46px;line-height:46px;border-radius:10px;background:#fff;border:2px solid #cfd8e0;margin-bottom:10px;');
+      var pad = css(document.createElement('div'), 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;');
+      box.appendChild(qt); box.appendChild(shown); box.appendChild(pad);
+      wrap.appendChild(box);
+      function close() { if (wrap.parentNode) { wrap.parentNode.removeChild(wrap); } document.removeEventListener('keydown', key); }
+      function submit() { var ok = typed !== '' && +typed === q[1]; close(); if (ok) { open(); } }
+      function press(k) {
+        if (k === 'ok') { submit(); return; }
+        if (k === 'del') { typed = typed.slice(0, -1); }
+        else if (typed.length < 5) { typed += k; }
+        shown.textContent = typed;
+      }
+      function key(e) {
+        if (e.key === 'Escape') { close(); }
+        else if (e.key === 'Enter') { submit(); }
+        else if (e.key === 'Backspace') { press('del'); }
+        else if (/^[0-9]$/.test(e.key)) { press(e.key); }
+      }
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].forEach(function (k) {
+        var b = css(document.createElement('button'),
+          'min-height:52px;border:2px solid #cfd8e0;border-radius:11px;background:' + (k === 'ok' ? '#c8102e' : '#fff') +
+          ';color:' + (k === 'ok' ? '#fff' : '#22303f') + ';font:inherit;font-size:22px;font-weight:600;cursor:pointer;');
+        b.type = 'button';
+        b.textContent = k === 'del' ? '⌫' : (k === 'ok' ? '✓' : k);
+        b.addEventListener('click', function () { press(k); });
+        pad.appendChild(b);
+      });
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
+      document.addEventListener('keydown', key);
+      document.body.appendChild(wrap);
+    }
+    return btn;
+  }
+  return { attach: attach };
+})();
+
+// Players. The same block sits in every game that keeps one child's progress
+// apart from another's (Chess Quest has its own older version). Each player
+// owns the game's whole save. A game reads its save with Players.raw(),
+// writes it with Players.write(data), and calls Players.start() once at the
+// end of its set-up. The picker, the + tile, the parent's Players section and
+// the adult gear all come from here. Changing player reloads the page, so a
+// game never has to rebuild a scene for someone else.
+//
+//   var PL = Players.make({
+//     key:     'game-players',        // where the envelope is kept
+//     legacy:  ['game'],              // old single saves, copied in as Player 1
+//     fresh:   function () { return {...}; },   // a new player's save
+//     summary: function (data) { return '12 flowers'; },
+//     btn:     'left:50%;margin-left:-27px;top:12px;',  // who button position
+//     shared:  function (box, ui) { ... }       // game-wide parent settings
+//   });
+var Players = (function () {
+  'use strict';
+  var COLS = ['#ff6b6b', '#ff9b3d', '#f2b134', '#3a9d4d', '#4aa3ff', '#b07cff'];
+  var MAX = 8;
+
+  function el(tag, cls, parent, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined) { e.textContent = text; }
+    if (parent) { parent.appendChild(e); }
+    return e;
+  }
+
+  function make(cfg) {
+    var env = { players: [], cur: '' };
+    var frozen = false, dirty = false, startCur = '', gear = null;
+    var whoEl = null, btnEl = null, parentEl = null;
+
+    function pid() { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e5).toString(36); }
+    function find(id) { var i; for (i = 0; i < env.players.length; i++) { if (env.players[i].id === id) { return env.players[i]; } } return null; }
+    function curP() { return find(env.cur); }
+    function flush() { try { localStorage.setItem(cfg.key, JSON.stringify(env)); } catch (e) { /* private window: nothing lost that mattered */ } }
+    function initialOf(n) { n = (n || '').trim(); return n ? Array.from(n)[0].toUpperCase() : '?'; }
+
+    // ---- storage ----
+    (function () {
+      var o = null, d = null, k;
+      try { o = JSON.parse(localStorage.getItem(cfg.key) || 'null'); } catch (e) { o = null; }
+      if (o && Array.isArray(o.players)) {
+        env.players = o.players.filter(function (p) { return p && typeof p.id === 'string' && p.data && typeof p.data === 'object'; });
+        env.cur = typeof o.cur === 'string' ? o.cur : '';
+      } else {
+        // Before there were players there was one save. It becomes Player 1,
+        // and the old key is left where it is as a spare copy.
+        for (k = 0; k < (cfg.legacy || []).length && !d; k++) {
+          try { d = JSON.parse(localStorage.getItem(cfg.legacy[k]) || 'null'); } catch (e) { d = null; }
+          if (d && typeof d !== 'object') { d = null; }
+        }
+        if (d) {
+          env.players = [{ id: pid(), name: 'Player 1', col: COLS[0], all: false, data: d }];
+          env.cur = env.players[0].id;
+          flush();
+        }
+      }
+      if (!find(env.cur)) { env.cur = env.players.length === 1 ? env.players[0].id : ''; }
+    })();
+
+    function raw() { var p = curP(); return p ? p.data : null; }
+    function write(data) { var p = curP(); if (p && !frozen) { p.data = data; flush(); } }
+    function all() { var p = curP(); return !!(p && p.all); }
+
+    function go() {
+      try { history.replaceState(null, '', location.pathname + location.search + '#as'); } catch (e) { /* ignore */ }
+      location.reload();
+    }
+
+    // ---- look ----
+    function addStyle() {
+      var s = document.createElement('style');
+      s.textContent =
+        '.pl-who[hidden],.pl-parent[hidden]{display:none!important;}' +
+        '.pl-who{position:fixed;inset:0;z-index:50;background:linear-gradient(#2b3d78,#1e2a4a 70%);display:flex;align-items:center;justify-content:center;overflow-y:auto;padding:70px 16px 30px;font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;touch-action:manipulation;}' +
+        '.pl-who .wbox{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:22px;max-width:760px;margin:auto;}' +
+        '.pl-who button,.pl-btn,.pl-parent button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:0;}' +
+        '.pl-tile{width:clamp(110px,26vw,170px);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:clamp(18px,4vmin,26px);font-weight:800;}' +
+        '.pl-face{width:100%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(54px,13vmin,84px);font-weight:900;box-shadow:0 7px 0 rgba(0,0,0,.25);text-shadow:0 3px 0 rgba(0,0,0,.2);}' +
+        '.pl-tile:active .pl-face{transform:scale(.93);}' +
+        '.pl-tile.add .pl-face{background:rgba(255,255,255,.12);border:5px dashed rgba(255,255,255,.55);box-shadow:none;}' +
+        '.pl-tile .pn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+        '.pl-form{display:flex;flex-direction:column;align-items:center;gap:22px;margin:auto;}' +
+        '.pl-form input{font:inherit;font-size:clamp(28px,7vmin,44px);font-weight:800;text-align:center;padding:10px 14px;border-radius:18px;border:0;width:min(80vw,360px);color:#22303f;}' +
+        '.pl-sw{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;}' +
+        '.pl-sw button{width:clamp(52px,12vmin,70px);height:clamp(52px,12vmin,70px);border-radius:50%;box-shadow:0 5px 0 rgba(0,0,0,.25);}' +
+        '.pl-sw button.on{outline:6px solid #fff;outline-offset:2px;}' +
+        '.pl-go{width:clamp(80px,18vmin,110px);height:clamp(80px,18vmin,110px);border-radius:50%;background:#3a9d4d!important;box-shadow:0 7px 0 rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;}' +
+        '.pl-go svg,.pl-back svg{width:60%;height:60%;}' +
+        '.pl-back{position:absolute;left:14px;top:14px;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.18)!important;display:flex;align-items:center;justify-content:center;}' +
+        '.pl-shk{animation:plshk .4s;}@keyframes plshk{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}' +
+        '.pl-btn{position:fixed;z-index:30;width:54px;height:54px;border-radius:50%;border:4px solid #fff!important;font-size:26px;font-weight:900;color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.3);text-shadow:0 2px 0 rgba(0,0,0,.2);display:none;align-items:center;justify-content:center;font-family:ui-rounded,system-ui,sans-serif;}' +
+        '.pl-parent{position:fixed;inset:0;z-index:55;background:rgba(10,14,34,.97);overflow-y:auto;padding:18px;color:#fff;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;}' +
+        '.pl-parent .box{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px;}' +
+        '.pl-parent h3{margin:6px 0 0;font-size:20px;}' +
+        '.pl-parent .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:18px;}' +
+        '.pl-parent input{font:inherit;font-size:20px;padding:8px 12px;border-radius:10px;border:0;width:100%;max-width:240px;color:#22303f;}' +
+        '.pl-parent .pb{padding:12px 16px;border-radius:12px;background:#3b4a82;font-size:18px;font-weight:700;}' +
+        '.pl-parent .pb.danger{background:#a63a3a;}' +
+        '.pl-parent .pb.tg{display:inline-flex;align-items:center;gap:12px;}' +
+        '.pl-parent .tgs{position:relative;flex:none;width:56px;height:32px;border-radius:16px;background:#5d6378;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);}' +
+        '.pl-parent .tgs i{position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;}' +
+        '.pl-parent .pb.tg.on .tgs{background:#3a9d4d;}.pl-parent .pb.tg.on .tgs i{left:28px;}' +
+        '.pl-parent .tw{min-width:2.2em;text-align:left;font-weight:800;}' +
+        '.pl-parent .plr{background:#1a2350;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;}' +
+        '.pl-parent .dot{width:34px;height:34px;border-radius:50%;flex:none;}' +
+        '.pl-parent small{opacity:.65;}';
+      document.head.appendChild(s);
+    }
+
+    function paintBtn() {
+      var p = curP();
+      if (!btnEl) { return; }
+      if (!p || (whoEl && !whoEl.hidden)) { btnEl.style.display = 'none'; return; }
+      btnEl.style.background = p.col || COLS[0];
+      btnEl.textContent = initialOf(p.name);
+      btnEl.style.display = 'flex';
+    }
+
+    function gearVisible(on) {
+      if (!gear) { return; }
+      if (on && gear.getAnimations) { gear.getAnimations().forEach(function (a) { a.cancel(); }); }
+      gear.style.opacity = on ? '0.8' : '0';
+      gear.style.zIndex = on ? '56' : '40';
+    }
+
+    function hideWho() { if (whoEl) { whoEl.hidden = true; } gearVisible(false); paintBtn(); }
+
+    function showWho(adding) {
+      var box, inp, sw, go2, ok, bk, col = COLS[env.players.length % COLS.length];
+      if (!whoEl) { whoEl = el('div', 'pl-who', document.body); }
+      whoEl.innerHTML = ''; whoEl.hidden = false;
+      gearVisible(true); paintBtn();
+      if (adding) {
+        box = el('div', 'pl-form', whoEl);
+        inp = el('input', '', box); inp.type = 'text'; inp.maxLength = 14;
+        inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocapitalize', 'words'); inp.setAttribute('aria-label', 'Name');
+        sw = el('div', 'pl-sw', box);
+        COLS.forEach(function (c) {
+          var b = el('button', c === col ? 'on' : '', sw); b.style.background = c; b.setAttribute('aria-label', 'Colour');
+          b.onclick = function () { col = c; Array.prototype.forEach.call(sw.children, function (x) { x.className = x === b ? 'on' : ''; }); };
+        });
+        go2 = el('button', 'pl-go', box);
+        go2.innerHTML = '<svg viewBox="0 0 100 100"><path d="M20 53 L42 75 L82 28" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        go2.setAttribute('aria-label', 'Done');
+        ok = function () {
+          var nm = inp.value.trim(), p;
+          if (!nm) { inp.classList.add('pl-shk'); setTimeout(function () { inp.classList.remove('pl-shk'); }, 450); inp.focus(); return; }
+          p = { id: pid(), name: nm, col: col, all: false, data: cfg.fresh() };
+          env.players.push(p); env.cur = p.id; flush(); go();
+        };
+        go2.onclick = ok;
+        inp.onkeydown = function (ev) { if (ev.key === 'Enter') { ok(); } };
+        if (env.players.length) {
+          bk = el('button', 'pl-back', whoEl);
+          bk.innerHTML = '<svg viewBox="0 0 100 100"><path d="M62 18 L28 50 L62 82" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          bk.setAttribute('aria-label', 'Back');
+          bk.onclick = function () { showWho(false); };
+        }
+        setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 60);
+        return;
+      }
+      box = el('div', 'wbox', whoEl);
+      env.players.forEach(function (p) {
+        var t = el('button', 'pl-tile', box), f = el('div', 'pl-face', t, initialOf(p.name));
+        f.style.background = p.col || COLS[0];
+        el('div', 'pn', t, p.name);
+        t.onclick = function () {
+          if (p.id === startCur && p.id === env.cur) { hideWho(); return; }
+          env.cur = p.id; flush(); go();
+        };
+      });
+      if (env.players.length < MAX) {
+        var a = el('button', 'pl-tile add', box);
+        a.innerHTML = '<div class="pl-face"><svg viewBox="0 0 100 100" style="width:50%;height:50%"><path d="M50 18 V82 M18 50 H82" stroke="#fff" stroke-width="14" stroke-linecap="round"/></svg></div>';
+        a.setAttribute('aria-label', 'New player');
+        a.onclick = function () { showWho(true); };
+      }
+    }
+
+    // ---- the parent's side ----
+    function toggle(parent, label, isOn, fn) {
+      // a real switch: the knob's side and the word say it, not only the colour
+      var b = el('button', 'pb tg' + (isOn ? ' on' : ''), parent);
+      b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', isOn ? 'true' : 'false');
+      el('span', '', b, label);
+      el('span', 'tgs', b).appendChild(el('i'));
+      el('span', 'tw', b, isOn ? 'On' : 'Off');
+      b.onclick = fn;
+      return b;
+    }
+    function confirmBtn(parent, label, sure, fn) {
+      var b = el('button', 'pb danger', parent, label);
+      b.onclick = function () {
+        if (b.getAttribute('data-sure')) { fn(); return; }
+        b.setAttribute('data-sure', '1'); b.textContent = sure;
+      };
+      return b;
+    }
+    function change(p, fn) {
+      fn();
+      if (p.id === env.cur) { frozen = true; dirty = true; }
+      flush();
+    }
+
+    function openParent() {
+      var box, done;
+      if (!parentEl) { parentEl = el('div', 'pl-parent', document.body); parentEl.setAttribute('role', 'dialog'); }
+      parentEl.innerHTML = ''; parentEl.hidden = false;
+      box = el('div', 'box', parentEl);
+      el('h3', '', box, 'Parent controls');
+      el('h3', '', box, 'Players');
+      if (!env.players.length) { el('small', '', box, 'No players yet. A child can add themselves from the picture screen, or add one here.'); }
+      env.players.forEach(function (p) {
+        var card = el('div', 'plr', box), r = el('div', 'row', card), ni, sm = cfg.summary ? cfg.summary(p.data) : '';
+        el('div', 'dot', r).style.background = p.col || COLS[0];
+        ni = el('input', '', r); ni.type = 'text'; ni.maxLength = 14; ni.value = p.name; ni.setAttribute('aria-label', 'Name');
+        ni.oninput = function () { if (ni.value.trim()) { p.name = ni.value.trim(); flush(); paintBtn(); } };
+        ni.onchange = function () { if (!ni.value.trim()) { ni.value = p.name; } };
+        if (sm) { el('small', '', r, sm); }
+        r = el('div', 'row', card);
+        toggle(r, 'Open everything', p.all, function () { change(p, function () { p.all = !p.all; }); openParent(); });
+        confirmBtn(r, 'Start again', 'Tap again to wipe their progress', function () {
+          change(p, function () { p.data = cfg.fresh(); p.all = false; }); openParent();
+        });
+        confirmBtn(r, 'Delete', 'Tap again to delete ' + p.name, function () {
+          change(p, function () { env.players = env.players.filter(function (q) { return q !== p; }); if (env.cur === p.id) { env.cur = ''; } });
+          dirty = true; openParent();
+        });
+      });
+      if (env.players.length < MAX) {
+        el('button', 'pb', box, 'Add a player').onclick = function () { parentEl.hidden = true; showWho(true); };
+      }
+      if (cfg.shared) { cfg.shared(box, { el: el, toggle: toggle, confirmBtn: confirmBtn, again: openParent }); }
+      done = el('button', 'pb', box, 'Done');
+      done.onclick = function () {
+        parentEl.hidden = true;
+        if (dirty) { go(); }
+      };
+    }
+
+    // ---- launch ----
+    function start() {
+      var hadHash = location.hash === '#as';
+      if (hadHash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } }
+      addStyle();
+      startCur = env.cur;
+      btnEl = el('button', 'pl-btn', document.body);
+      btnEl.style.cssText = cfg.btn || 'left:12px;top:12px;';
+      btnEl.setAttribute('aria-label', 'Who is playing');
+      btnEl.onclick = function () { showWho(false); };
+      gear = AdultGate.attach(openParent);
+      if (!env.players.length) { showWho(true); }
+      else if (env.players.length > 1 && !(hadHash && find(env.cur))) { showWho(false); }
+      paintBtn();
+    }
+
+    return { raw: raw, write: write, all: all, start: start, openParent: openParent, current: curP };
+  }
+  return { make: make };
+})();
+</script>
+
+<div class="view" id="hubV">
+  <svg id="hsv" xmlns="http://www.w3.org/2000/svg" aria-label="The sett"></svg>
+  <canvas id="hcv"></canvas>
+</div>
+
+<div class="view" id="roomV">
+  <svg id="rbg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+  <canvas id="rcv"></canvas>
+  <svg id="rfg" xmlns="http://www.w3.org/2000/svg" aria-label="A room"></svg>
+</div>
+
+<div class="view" id="feastV">
+  <svg id="fbg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+  <canvas id="fcv"></canvas>
+  <svg id="ffg" xmlns="http://www.w3.org/2000/svg" aria-label="The midwinter feast"></svg>
+</div>
+
+<button id="home" class="rb" type="button" aria-label="Back to the hill">
+  <svg viewBox="0 0 100 100"><path d="M50 16 L12 50 H24 V82 H42 V60 H58 V82 H76 V50 H88 Z" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/></svg>
+</button>
+<button id="go" class="rb" type="button" aria-label="Next">
+  <svg viewBox="0 0 100 100"><path d="M34 16 L70 50 L34 84" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+<div id="fade"></div>
+
+<!-- The rooms. Each starts "=id". "sun t2" lets daylight in at the top of
+     column 2 (l and r are the left and right edges, by row). "who" names
+     the sleepers in reading order. "keep" lists the turning pieces
+     (reading order, from 0) that start as drawn; every other one starts
+     the wrong way round. The grid is drawn solved.
+       #  earth          .  tunnel
+       /  \  mirror      s  S  ice glass (half the light through, half turned)
+       p  P  crystal: red one way, green straight on, blue the other
+       q  Q  a crystal set in stone (does not turn)
+       r g b  coloured glass
+       W  a sleeper (wants sunlight)       O  a snowdrop (wants white)
+       R G B  flowers wanting one colour   Y M C  flowers wanting two
+     tools/sunbeam-check.js proves each one can be solved. -->
+<script id="rooms" type="text/plain">
+; ---------- Mirrors
+=m1
+sun t0
+who cub
+.###
+.###
+\..W
+####
+
+=m2
+sun t1
+who granny
+#.###
+#.###
+#\.\#
+###.#
+###W#
+
+=m3
+sun t0
+who hedgehog
+.####
+.####
+\...\
+####.
+W.../
+
+=m4
+sun t2
+who dormouse
+##.##
+##.##
+#//\#
+#.#.#
+#W#.#
+
+=m5
+sun t1 t3
+who mole rabbit
+keep 2
+#.#.#
+#.#.#
+#\..\
+/../.
+W###W
+
+=m6
+sun l1
+who toad
+######
+..\./#
+##.#.#
+#/\.\#
+#.##.#
+#.##W#
+
+; ---------- Splitting
+=s1
+sun t0
+who cub cub
+.####
+.####
+\.S.W
+##.##
+##W##
+
+=s2
+sun t2
+who rabbit rabbit
+##.###
+##.###
+##S.\#
+##.#.#
+#W/#.#
+####W#
+
+=s3
+sun t0
+who mouse mouse mouse
+.#####
+\S..SW
+#.##.#
+#.##.#
+#W##W#
+
+=s4
+sun t2
+who dad mum
+##.###
+#/S.\#
+#..#.#
+#W/./#
+##.###
+##W###
+
+=s5
+sun l1
+who squirrel squirrel
+######
+..\###
+##.###
+W.s.W#
+##\./#
+######
+
+=s6
+sun t1 r4
+who mole bat dormouse
+#.####
+#\..\#
+####W#
+W\####
+#\.s..
+###W##
+
+; ---------- Rainbow
+=c1
+sun t0
+.#R##
+.#.##
+\.p.G
+##.##
+##B##
+
+=c2
+sun t2
+##.##
+##.##
+Rrs##
+##b##
+#B/##
+
+=c3
+sun l2
+##/..R
+##.###
+..p.\#
+##.#.#
+##.#G#
+#B/###
+
+=c4
+sun t1
+who fox
+#.####
+#S..\#
+#.##.#
+#.##W#
+Bp..R#
+#\G###
+
+=c5
+sun t1 t4
+#.##.#
+#.##r#
+Bp..\R
+#.##.#
+#\G#R#
+######
+
+=c6
+sun t3
+who badger
+###.###
+#/.s.\#
+#.#.#.#
+B..p..R
+#.#.#.#
+#.#\G.#
+#W#####
+
+; ---------- Mixing
+=x1
+sun l2
+#/.\#
+#.#.#
+.p.Y#
+#.###
+#B###
+
+=x2
+sun t2
+##.##
+#/p.R
+#..##
+#\C##
+#####
+
+=x3
+sun l1
+#/.\#
+.p..\
+#.#MG
+#\./#
+#####
+
+=x5
+sun t2
+##.##
+#/q\#
+#...#
+#\O/#
+#####
+
+=x6
+sun t1
+#.####
+Bp.S.R
+#.#.##
+#\.S.Y
+###.##
+###Y##
+
+=x4
+sun l2
+#/..\#
+#.##Y#
+.p.S/#
+#.#C##
+#\./##
+######
+
+=x7
+sun t3
+who mum
+###.###
+W..s###
+###.###
+#/.q.\#
+#.#.#.#
+#\.S.O#
+###C###
+
+; ---------- The Great Hall
+=h1
+sun t1 r3
+who granny dad
+#.#####
+#.###W#
+Ws###.#
+#.###\.
+Bp..\##
+#.#/Y##
+#\./###
+
+=h2
+sun t3
+###.###
+/...M.\
+.##.##.
+\s.q.S/
+#.#.#.#
+#C.S.Y#
+#\./###
+
+=h3
+sun t1 t5
+who cub mum dad
+#.###.#
+Ws###.#
+#.##/q\
+#S.W...
+#.##\O/
+#\...\#
+#####W#
+</script>
+
+<script>
+// Sunbeam Sett beam engine, developed here, then copied into the game.
+(function (root) {
+  'use strict';
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  var NEED = { R: 1, G: 2, B: 4, Y: 3, M: 5, C: 6, W: 7, O: 7 };
+  var FILT = { r: 1, g: 2, b: 4 };
+
+  // A cell: k is the kind ('#' soil, '.' tunnel, 'm' mirror, 's' splitter,
+  // 'p' prism, 'f' filter, 'T' target), st its state (0 '/', 1 '\'),
+  // tap whether it turns, col a colour mask.
+  function cellOf(ch) {
+    switch (ch) {
+      case '#': return { k: '#' };
+      case '.': return { k: '.' };
+      case '/': return { k: 'm', st: 0, tap: true };
+      case '\\': return { k: 'm', st: 1, tap: true };
+      case 'f': return { k: 'm', st: 0, tap: false };
+      case 'F': return { k: 'm', st: 1, tap: false };
+      case 's': return { k: 's', st: 0, tap: true };
+      case 'S': return { k: 's', st: 1, tap: true };
+      case 'p': return { k: 'p', st: 0, tap: true };
+      case 'P': return { k: 'p', st: 1, tap: true };
+      case 'q': return { k: 'p', st: 0, tap: false };
+      case 'Q': return { k: 'p', st: 1, tap: false };
+      case 'r': case 'g': case 'b': return { k: 'f', col: FILT[ch] };
+      case 'U': return { k: 'T', col: 0, ch: 'U', any: true };
+      default:
+        if (NEED[ch]) { return { k: 'T', col: NEED[ch], ch: ch }; }
+        throw new Error('Unknown cell ' + ch);
+    }
+  }
+
+  // Rooms are written as text: a line "=id" starts one, "sun t2 l3" says
+  // where daylight comes in (t = down from the top at that column, l = in
+  // from the left at that row, r = in from the right), "who" names the
+  // sleepers in reading order, "keep 1 3" lists the turning pieces (counted
+  // in reading order from 0) that start as drawn: every other one starts
+  // the wrong way round. The grid is drawn solved.
+  function parse(text) {
+    var rooms = [], cur = null;
+    text.split('\n').forEach(function (line) {
+      line = line.replace(/\s+$/, '');
+      if (!line || line.charAt(0) === ';') { return; }
+      if (line.charAt(0) === '=') {
+        cur = { id: line.slice(1).trim(), sun: [], who: [], keep: [], rows: [] };
+        rooms.push(cur);
+        return;
+      }
+      var m = /^(sun|who|keep|look|start)\s+(.*)$/.exec(line);
+      if (m) {
+        var parts = m[2].trim().split(/\s+/);
+        if (m[1] === 'sun') {
+          cur.sun = parts.map(function (p) {
+            var n = +p.slice(1);
+            if (p[0] === 't') { return { c: n, r: 0, d: 2 }; }
+            if (p[0] === 'l') { return { c: 0, r: n, d: 1 }; }
+            if (p[0] === 'r') { return { c: -1, r: n, d: 3 }; }
+            throw new Error('bad sun ' + p);
+          });
+        } else if (m[1] === 'who') { cur.who = parts; }
+        else if (m[1] === 'keep') { cur.keep = parts.map(Number); }
+        else if (m[1] === 'start') { cur.startBits = parts[0]; }
+        else { cur.look = parts; }
+        return;
+      }
+      cur.rows.push(line.trim());
+    });
+    rooms.forEach(build);
+    return rooms;
+  }
+
+  function build(room) {
+    var h = room.rows.length, w = room.rows[0].length, r, c, n = 0, ti = 0;
+    room.w = w; room.h = h;
+    room.cells = [];
+    room.taps = [];
+    room.targets = [];
+    for (r = 0; r < h; r++) {
+      if (room.rows[r].length !== w) { throw new Error(room.id + ': row ' + r + ' is ' + room.rows[r].length + ' wide, not ' + w); }
+      for (c = 0; c < w; c++) {
+        var cell = cellOf(room.rows[r].charAt(c));
+        cell.c = c; cell.r = r;
+        if (cell.tap) { cell.ti = room.taps.length; room.taps.push(cell); }
+        if (cell.k === 'T') { cell.gi = room.targets.length; room.targets.push(cell); }
+        room.cells.push(cell);
+      }
+    }
+    room.sun.forEach(function (s) { if (s.c < 0) { s.c = w - 1; } });
+    room.solved = room.taps.map(function (t) { return t.st; });
+    room.start = room.startBits ? room.taps.map(function (t, i) { return +room.startBits.charAt(i); })
+      : room.taps.map(function (t, i) { return room.keep.indexOf(i) >= 0 ? t.st : 1 - t.st; });
+    var wi = 0;
+    room.targets.forEach(function (t) {
+      if (t.ch === 'W') { t.who = room.who[wi++] || 'badger'; }
+    });
+    return room;
+  }
+
+  function at(room, c, r) {
+    if (c < 0 || r < 0 || c >= room.w || r >= room.h) { return null; }
+    return room.cells[r * room.w + c];
+  }
+
+  function reflect(st, d) { return st === 0 ? [1, 0, 3, 2][d] : [3, 2, 1, 0][d]; }
+
+  // Follow the light. states[i] is the state of the i-th turning piece.
+  // Returns what each target receives, and the half-cell pieces of beam to
+  // draw: { c, r, d, m, half: 'in' | 'out', at: distance from the sun }.
+  function run(room, states) {
+    var w = room.w, h = room.h, seen = new Uint8Array(w * h * 4);
+    var got = room.targets.map(function () { return 0; });
+    var arrive = room.targets.map(function () { return Infinity; });
+    var segs = [], walls = [], escapes = [];
+    var q = [], qi = 0;
+    room.sun.forEach(function (s) { q.push([s.c, s.r, s.d, 7, 0]); });
+
+    function emit(c, r, d, m, t) {
+      if (!m) { return; }
+      segs.push({ c: c, r: r, d: d, m: m, half: 'out', at: t });
+      var nc = c + DX[d], nr = r + DY[d];
+      if (nc < 0 || nr < 0 || nc >= w || nr >= h) { escapes.push({ c: c, r: r, d: d, m: m, at: t + 1 }); return; }
+      q.push([nc, nr, d, m, t + 1]);
+    }
+
+    while (qi < q.length) {
+      var it = q[qi++], c = it[0], r = it[1], d = it[2], m = it[3], t = it[4];
+      var cell = at(room, c, r);
+      if (!cell) { continue; }
+      var k = (r * w + c) * 4 + d;
+      var nm = m & ~seen[k];
+      if (!nm) { continue; }
+      seen[k] |= nm;
+      if (cell.k === '#') { walls.push({ c: c, r: r, d: d, m: nm, at: t }); continue; }
+      segs.push({ c: c, r: r, d: d, m: nm, half: 'in', at: t, stop: cell.k === 'T' });
+      var st = cell.tap ? states[cell.ti] : cell.st;
+      switch (cell.k) {
+        case '.': emit(c, r, d, nm, t + 1); break;
+        case 'm': emit(c, r, reflect(st, d), nm, t + 1); break;
+        case 's': emit(c, r, d, nm, t + 1); emit(c, r, reflect(st, d), nm, t + 1); break;
+        case 'p':
+          var L = (d + 3) % 4, R = (d + 1) % 4;
+          emit(c, r, st === 0 ? L : R, nm & 1, t + 1);
+          emit(c, r, d, nm & 2, t + 1);
+          emit(c, r, st === 0 ? R : L, nm & 4, t + 1);
+          break;
+        case 'f': emit(c, r, d, nm & cell.col, t + 1); break;
+        case 'T':
+          got[cell.gi] |= nm;
+          arrive[cell.gi] = Math.min(arrive[cell.gi], t + 1);
+          break;
+      }
+    }
+    var ok = room.targets.length > 0 && room.targets.every(function (tg, i) { return tg.any || got[i] === tg.col; });
+    return { got: got, arrive: arrive, segs: segs, walls: walls, escapes: escapes, solved: ok };
+  }
+
+  // Every combination of the turning pieces. Small rooms only: 2^taps.
+  function solve(room) {
+    var n = room.taps.length, sols = [], s, i;
+    if (n > 16) { throw new Error(room.id + ' has too many pieces to solve'); }
+    for (s = 0; s < (1 << n); s++) {
+      var st = [];
+      for (i = 0; i < n; i++) { st.push((s >> i) & 1); }
+      if (run(room, st).solved) { sols.push(st); }
+    }
+    return sols;
+  }
+
+  function distance(a, b) { var n = 0, i; for (i = 0; i < a.length; i++) { if (a[i] !== b[i]) { n++; } } return n; }
+
+  root.SunSim = { parse: parse, build: build, run: run, solve: solve, distance: distance, at: at, DX: DX, DY: DY, NEED: NEED };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script>
+(function () {
+  'use strict';
+  // =====================================================================
+  //  Sunbeam Sett
+  //
+  //  It is the shortest day. Under the hill everyone is asleep in the
+  //  dark. Each room has a crack of daylight; turning mirrors, ice glass
+  //  and crystals steers the sunbeam to the sleepers and the flower buds.
+  //  A crystal splits sunlight into red, green and blue, and light adds:
+  //  red and green on one daffodil make yellow, all three make white.
+  //  There are no words, no clock and nothing to lose.
+  // =====================================================================
+  var RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var NS = 'http://www.w3.org/2000/svg';
+  var Sim = window.SunSim;
+  var DX = Sim.DX, DY = Sim.DY;
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function ease(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function N(v) { return Math.round(v * 10) / 10; }
+  function seeded(seed) {
+    var s = (seed >>> 0) || 1;
+    return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  }
+  function hash(str) { var h = 2166136261, i; for (i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  var ROOMS = Sim.parse($('rooms').textContent);
+  // Chapters: mirrors, ice glass, the crystal, mixing, the Great Hall.
+  var CHAP = [6, 12, 18, 25, 28];
+  var RIM = ['#d8dee9', '#9fe3ff', '#ff8a7a', '#ffd84a', '#ffb347'];
+  function chapOf(i) { var k; for (k = 0; k < CHAP.length; k++) { if (i < CHAP[k]) { return k; } } return 4; }
+
+  // ---------------------------------------------------------------------
+  //  Settings (the whole game) and the save (one per player)
+  // ---------------------------------------------------------------------
+  var CFG = { sound: true, hint: 2 };
+  try {
+    var c0 = JSON.parse(localStorage.getItem('sunbeam-sett-cfg') || 'null');
+    if (c0) {
+      if (typeof c0.sound === 'boolean') { CFG.sound = c0.sound; }
+      if (c0.hint === 0 || c0.hint === 1 || c0.hint === 2) { CFG.hint = c0.hint; }
+    }
+  } catch (e) { /* defaults */ }
+  function saveCfg() { try { localStorage.setItem('sunbeam-sett-cfg', JSON.stringify(CFG)); } catch (e) { /* ignore */ } }
+
+  function fresh() { return { v: 1, done: {}, play: null, fin: false }; }
+  function countDone(d) { var n = 0; ROOMS.forEach(function (r) { if (d && d.done && d.done[r.id]) { n++; } }); return n; }
+  function pickRow(ui, box, opts, cur, set) {
+    var r = ui.el('div', 'row', box);
+    opts.forEach(function (o, i) {
+      var b = ui.el('button', 'pb' + (cur === i ? ' pick-on' : ''), r, (cur === i ? '✓ ' : '') + o);
+      b.onclick = function () { set(i); saveCfg(); ui.again(); };
+    });
+  }
+  var PL = Players.make({
+    key: 'sunbeam-sett-players',
+    legacy: [],
+    fresh: fresh,
+    summary: function (d) {
+      var n = countDone(d);
+      return n === ROOMS.length ? 'every room lit' : (n ? n + ' of ' + ROOMS.length + ' rooms lit' : 'not started');
+    },
+    btn: 'left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));',
+    shared: function (box, ui) {
+      ui.el('h3', '', box, 'Sound');
+      var r = ui.el('div', 'row', box);
+      ui.toggle(r, 'Sound', CFG.sound, function () { CFG.sound = !CFG.sound; saveCfg(); applyVol(); ui.again(); });
+      ui.el('h3', '', box, 'Hints');
+      pickRow(ui, box, ['Off', 'After 40 seconds', 'After 20 seconds'], CFG.hint, function (i) { CFG.hint = i; });
+      ui.el('small', '', box, 'A hint is a glowing ring round one piece to turn, shown when nothing has been tapped for a while. The very first room offers one after a few seconds whatever this says. There are 28 rooms in five parts: mirrors, ice glass that sends light two ways, a crystal that splits sunlight into red, green and blue, mixing coloured light (red and green make yellow, all three make white), and the Great Hall. The toy room on the hilltop is a free play space for anyone.');
+    }
+  });
+  var D = PL.raw() || fresh();
+  if (!D.done || typeof D.done !== 'object') { D.done = {}; }
+  function save() { PL.write(D); }
+  function isDone(i) { return !!D.done[ROOMS[i].id]; }
+  function isOpen(i) { return i === 0 || isDone(i) || isDone(i - 1) || PL.all(); }
+  function nextRoom() { var i; for (i = 0; i < ROOMS.length; i++) { if (!isDone(i)) { return i; } } return -1; }
+
+  // ---------------------------------------------------------------------
+  //  Sound: all synthesised
+  // ---------------------------------------------------------------------
+  var AC = null, OUT = null, NB = null, voices = 0;
+  function ctx() {
+    var C;
+    if (AC === null) {
+      C = window.AudioContext || window.webkitAudioContext;
+      try { AC = C ? new C() : false; } catch (e) { AC = false; }
+      if (AC) {
+        var comp = AC.createDynamicsCompressor();
+        comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
+        // Bells are bright; earbuds make them harsh without this.
+        var shelf = AC.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 4200; shelf.gain.value = -6;
+        OUT = AC.createGain(); OUT.gain.value = CFG.sound ? 0.8 : 0;
+        OUT.connect(shelf); shelf.connect(comp); comp.connect(AC.destination);
+        var n = AC.sampleRate, i, d;
+        NB = AC.createBuffer(1, n, AC.sampleRate); d = NB.getChannelData(0);
+        for (i = 0; i < n; i++) { d[i] = Math.random() * 2 - 1; }
+      }
+    }
+    if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) { /* ignore */ } }
+    return AC || null;
+  }
+  function applyVol() { if (AC && OUT) { OUT.gain.setTargetAtTime(CFG.sound ? 0.8 : 0, AC.currentTime, 0.05); } }
+  document.addEventListener('pointerdown', function () { ctx(); }, true);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) { /* ignore */ } }
+  });
+
+  // One oscillator with an attack and a fall. A busy room is capped at
+  // sixteen sounding at once, so a button-bash cannot pile them up.
+  function tone(f, d, type, v, at, f2, a) {
+    if (!AC || !OUT || voices > 16) { return; }
+    var t = AC.currentTime + (at || 0), o, g;
+    voices++;
+    try {
+      o = AC.createOscillator(); g = AC.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+      if (f2) { o.frequency.exponentialRampToValueAtTime(f2, t + d); }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + (a || 0.006));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(OUT);
+      o.onended = function () { voices--; };
+      o.start(t); o.stop(t + d + 0.05);
+    } catch (e) { voices--; }
+  }
+  function bell(f, at, d, v) {
+    tone(f, d, 'sine', v, at);
+    tone(f * 2.76, d * 0.45, 'sine', v * 0.22, at);
+    tone(f * 5.4, d * 0.2, 'sine', v * 0.07, at);
+  }
+  function noise(d, freq, type, v, at, q) {
+    if (!AC || !OUT || voices > 16) { return; }
+    var t = AC.currentTime + (at || 0), s, f, g;
+    voices++;
+    try {
+      s = AC.createBufferSource(); s.buffer = NB;
+      f = AC.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq; f.Q.value = q || 1;
+      g = AC.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      s.connect(f); f.connect(g); g.connect(OUT);
+      s.onended = function () { voices--; };
+      s.start(t, Math.random() * 0.5); s.stop(t + d + 0.05);
+    } catch (e) { voices--; }
+  }
+  // Each colour of light is a note: red C, green E, blue G. Mixing
+  // colours plays a chord, and white is the whole of it.
+  var NOTE = { 1: 523.25, 2: 659.25, 4: 783.99 };
+  var SND = {
+    turn: function (k) {
+      if (k === 'm') { bell(1760, 0, 0.32, 0.07); noise(0.07, 2600, 'highpass', 0.05); }
+      else if (k === 's') { bell(2349, 0, 0.4, 0.055); bell(3136, 0.04, 0.35, 0.04); }
+      else { bell(1568, 0, 0.3, 0.05); bell(1976, 0.05, 0.3, 0.05); bell(2349, 0.1, 0.3, 0.05); }
+    },
+    colour: function (m, at, v) {
+      var b, k = 0;
+      for (b = 1; b <= 4; b <<= 1) { if (m & b) { bell(NOTE[b], (at || 0) + k * 0.03, 1.4, v || 0.08); k++; } }
+      if (m === 7) { bell(1046.5, (at || 0) + 0.1, 1.2, (v || 0.08) * 0.8); }
+    },
+    wake: function (p) {
+      if (!AC || !OUT || voices > 14) { return; }
+      var t = AC.currentTime + 0.02, o, bp, g;
+      voices++;
+      try {
+        o = AC.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(p, t);
+        o.frequency.linearRampToValueAtTime(p * 1.35, t + 0.25);
+        o.frequency.linearRampToValueAtTime(p * 0.72, t + 0.85);
+        bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3;
+        bp.frequency.setValueAtTime(650, t); bp.frequency.linearRampToValueAtTime(1150, t + 0.3); bp.frequency.linearRampToValueAtTime(560, t + 0.85);
+        g = AC.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.14);
+        g.gain.setValueAtTime(0.13, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        o.connect(bp); bp.connect(g); g.connect(OUT);
+        o.onended = function () { voices--; };
+        o.start(t); o.stop(t + 0.95);
+      } catch (e) { voices--; }
+      tone(p * 2, 0.12, 'sine', 0.08, 1.0, p * 2.5);
+      tone(p * 2.3, 0.14, 'sine', 0.08, 1.15, p * 2.9);
+      SND.colour(7, 0.95, 0.05);
+    },
+    bloom: function (m) {
+      tone(380, 0.28, 'sine', 0.05, 0, 900, 0.05);
+      SND.colour(m || 7, 0.12, 0.09);
+    },
+    stir: function () { tone(300, 0.2, 'triangle', 0.05, 0, 430); },
+    shiver: function () { tone(240, 0.07, 'triangle', 0.04, 0); tone(210, 0.07, 'triangle', 0.04, 0.08); tone(240, 0.07, 'triangle', 0.04, 0.16); },
+    drowse: function () { tone(480, 0.5, 'sine', 0.045, 0, 280, 0.05); },
+    snore: function (p) {
+      noise(0.7, 420, 'lowpass', 0.09, 0, 1);
+      tone(Math.max(70, p / 4), 0.7, 'sawtooth', 0.025, 0, Math.max(60, p / 5), 0.2);
+      tone(p * 1.6, 0.25, 'sine', 0.03, 0.75, p * 1.1);
+    },
+    giggle: function (p) { var i; for (i = 0; i < 4; i++) { tone(p * (2.2 - i * 0.18), 0.08, 'sine', 0.07, i * 0.09, p * (2.5 - i * 0.18)); } },
+    win: function () {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach(function (f, i) { bell(f, 0.1 + i * 0.09, 1.1, 0.07); });
+      [261.6, 329.6, 392].forEach(function (f) { tone(f, 1.8, 'triangle', 0.035, 0.1, 0, 0.12); });
+    },
+    tock: function () { tone(900, 0.07, 'sine', 0.09, 0, 600); noise(0.04, 1800, 'bandpass', 0.05); },
+    step: function () { noise(0.05, 380, 'bandpass', 0.05, 0, 2); },
+    place: function () { bell(1318.5, 0, 0.25, 0.06); },
+    clear: function () { tone(700, 0.12, 'triangle', 0.05, 0, 350); }
+  };
+
+  // ---------------------------------------------------------------------
+  //  The cast. Everyone is drawn facing out, in a box about 100 across,
+  //  feet at y = 38. Parts that move have class names the animation finds.
+  // ---------------------------------------------------------------------
+  var CAST = {
+    badger:   { s: 1.0,  p: 300 },
+    granny:   { s: 0.96, p: 340 },
+    mum:      { s: 0.98, p: 360 },
+    dad:      { s: 1.08, p: 210 },
+    cub:      { s: 0.76, p: 560 },
+    hedgehog: { s: 0.9,  p: 640 },
+    dormouse: { s: 0.82, p: 760 },
+    mole:     { s: 0.9,  p: 420 },
+    rabbit:   { s: 0.9,  p: 520 },
+    toad:     { s: 0.86, p: 170 },
+    mouse:    { s: 0.76, p: 900 },
+    squirrel: { s: 0.9,  p: 680 },
+    fox:      { s: 0.96, p: 440 },
+    bat:      { s: 0.84, p: 1100, hang: true }
+  };
+
+  function eyesShut(y, sp, col) {
+    return '<g class="ec">' + [-1, 1].map(function (d) {
+      return '<path d="M' + (d * sp - 5) + ' ' + y + ' Q' + (d * sp) + ' ' + (y + 4.5) + ' ' + (d * sp + 5) + ' ' + y + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round"/>';
+    }).join('') + '</g>';
+  }
+  function eyesOpen(y, sp, r, pr, white) {
+    var s = '<g class="eo">';
+    [-1, 1].forEach(function (d) { if (white) { s += '<circle cx="' + (d * sp) + '" cy="' + y + '" r="' + r + '" fill="' + white + '"/>'; } });
+    s += '<g class="pp">';
+    [-1, 1].forEach(function (d) {
+      s += '<circle cx="' + (d * sp) + '" cy="' + y + '" r="' + pr + '" fill="#1d1620"/>' +
+           '<circle cx="' + N(d * sp + pr * 0.35) + '" cy="' + N(y - pr * 0.4) + '" r="' + N(Math.max(0.9, pr * 0.36)) + '" fill="#fff"/>';
+    });
+    return s + '</g></g>';
+  }
+  function mouths(y, col, open) {
+    return '<g class="ms"><circle cx="0" cy="' + y + '" r="1.7" fill="' + col + '"/></g>' +
+      '<g class="my"><ellipse cx="0" cy="' + (y + 2) + '" rx="4.2" ry="5.5" fill="' + (open || '#6b2430') + '"/><ellipse cx="0" cy="' + (y + 5) + '" rx="2.6" ry="1.6" fill="#e77b86"/></g>' +
+      '<g class="mh"><path d="M-6 ' + y + ' Q0 ' + (y + 6.5) + ' 6 ' + y + '" fill="none" stroke="' + col + '" stroke-width="2.4" stroke-linecap="round"/></g>';
+  }
+  function arm(side, fill, inner) {
+    var x = side * 22;
+    return '<g class="' + (side < 0 ? 'aL' : 'aR') + '">' + (inner ||
+      '<ellipse cx="' + x + '" cy="16" rx="6.5" ry="12" fill="' + fill + '" transform="rotate(' + (side * -16) + ' ' + x + ' 16)"/>') + '</g>';
+  }
+  function bodyOf(o) {
+    return '<g class="bd">' +
+      '<ellipse cx="-12" cy="38" rx="9" ry="5" fill="' + o.feet + '"/><ellipse cx="12" cy="38" rx="9" ry="5" fill="' + o.feet + '"/>' +
+      '<ellipse cx="0" cy="17" rx="' + (o.bw || 27) + '" ry="' + (o.bh || 23) + '" fill="' + o.body + '"/>' +
+      '<ellipse cx="0" cy="21" rx="16" ry="16" fill="' + o.belly + '"/>' + (o.chest || '') + '</g>';
+  }
+  function spikes() {
+    var pts = [], i, n = 26, a, rr;
+    for (i = 0; i <= n; i++) {
+      a = Math.PI * (0.92 + 1.16 * i / n);
+      rr = i % 2 ? 31 : 44;
+      pts.push(N(Math.cos(a) * rr) + ' ' + N(4 + Math.sin(a) * rr));
+    }
+    return '<path d="M' + pts.join(' L') + ' Z" fill="#6a4a30" stroke="#4a3220" stroke-width="2" stroke-linejoin="round"/>';
+  }
+
+  function critterSVG(who) {
+    var s = '', tail = '', body = '', armsS = '', head = '', mo = -1;
+    switch (who) {
+      case 'badger': case 'granny': case 'mum': case 'dad': case 'cub':
+        body = bodyOf({ body: '#8e9199', belly: '#6c6f78', feet: '#2b2b31' });
+        armsS = arm(-1, '#2b2b31') + arm(1, '#2b2b31');
+        head = '<circle cx="-18" cy="-30" r="7.5" fill="#2b2b31"/><circle cx="18" cy="-30" r="7.5" fill="#2b2b31"/>' +
+          '<circle cx="-18" cy="-31" r="3.5" fill="#f4f1ea"/><circle cx="18" cy="-31" r="3.5" fill="#f4f1ea"/>' +
+          '<ellipse cx="0" cy="-14" rx="24" ry="21" fill="#f4f1ea"/>' +
+          '<path d="M-3 -2 C-5 -12 -7 -26 -13 -34 L-21 -30 C-17 -22 -15 -10 -9 -2 Z" fill="#2b2b31"/>' +
+          '<path d="M3 -2 C5 -12 7 -26 13 -34 L21 -30 C17 -22 15 -10 9 -2 Z" fill="#2b2b31"/>' +
+          eyesShut(-15, 10, '#f4f1ea') + eyesOpen(-15, 10, 4.6, 3, '#ffffff') +
+          '<ellipse cx="0" cy="-5" rx="5" ry="3.6" fill="#1d1620"/>' + mouths(1, '#5b3b3b');
+        if (who === 'granny') {
+          head += '<g fill="none" stroke="#c9a24a" stroke-width="1.8"><circle cx="-10" cy="-15" r="7"/><circle cx="10" cy="-15" r="7"/><path d="M-3 -15 Q0 -17 3 -15"/></g>';
+          body += '<path d="M-27 6 Q0 26 27 6 L22 0 Q0 14 -22 0 Z" fill="#a77fc2"/><circle cx="0" cy="15" r="3" fill="#e4cdf0"/>';
+        } else if (who === 'mum') {
+          head += '<g transform="translate(19 -24)">' + [0, 72, 144, 216, 288].map(function (a) {
+            return '<ellipse cx="0" cy="-4" rx="2.8" ry="4" fill="#f28ab3" transform="rotate(' + a + ')"/>'; }).join('') + '<circle r="2.4" fill="#ffd45a"/></g>';
+        } else if (who === 'dad') {
+          body += '<path d="M-20 -2 Q0 6 20 -2 L20 6 Q0 14 -20 6 Z" fill="#c63b36"/><path d="M10 4 L15 22 L8 22 L5 6 Z" fill="#a52e2a"/>';
+        }
+        break;
+      case 'hedgehog':
+        tail = spikes();
+        body = bodyOf({ body: '#c99e6c', belly: '#efdcbe', feet: '#5b3d26' });
+        armsS = arm(-1, '#8a6440') + arm(1, '#8a6440');
+        head = '<circle cx="-15" cy="-27" r="5" fill="#b48857"/><circle cx="15" cy="-27" r="5" fill="#b48857"/>' +
+          '<ellipse cx="0" cy="-14" rx="21" ry="19" fill="#e2bd8a"/>' +
+          eyesShut(-16, 9, '#3b2a1e') + eyesOpen(-16, 9, 0, 3.4) +
+          '<ellipse cx="0" cy="-6" rx="9" ry="7" fill="#edd2aa"/><circle cx="0" cy="-9" r="3.6" fill="#1d1620"/>' +
+          '<circle cx="-14" cy="-7" r="3.5" fill="#f2a0a0" opacity=".5"/><circle cx="14" cy="-7" r="3.5" fill="#f2a0a0" opacity=".5"/>' + mouths(0, '#5b3b2b');
+        break;
+      case 'dormouse':
+        tail = '<path d="M18 32 C52 34 56 -6 32 -12 C20 -15 18 -2 28 0" fill="none" stroke="#d48a2a" stroke-width="13" stroke-linecap="round"/>' +
+          '<path d="M18 32 C52 34 56 -6 32 -12" fill="none" stroke="#f0b458" stroke-width="5" stroke-linecap="round"/>';
+        body = bodyOf({ body: '#e7a23f', belly: '#fbe5b8', feet: '#d28a2a', bw: 25, bh: 22 });
+        armsS = arm(-1, '#e09838') + arm(1, '#e09838');
+        head = '<circle cx="-17" cy="-31" r="10.5" fill="#e39a35"/><circle cx="17" cy="-31" r="10.5" fill="#e39a35"/>' +
+          '<circle cx="-17" cy="-31" r="6" fill="#f4b9a0"/><circle cx="17" cy="-31" r="6" fill="#f4b9a0"/>' +
+          '<ellipse cx="0" cy="-14" rx="21" ry="19" fill="#eaa847"/><ellipse cx="0" cy="-6" rx="11" ry="8" fill="#fbe5b8"/>' +
+          eyesShut(-16, 9, '#5a3a1a') + eyesOpen(-16, 9, 0, 5.4) +
+          '<circle cx="0" cy="-8" r="2.6" fill="#e2788a"/>' + mouths(-2, '#6a3a2a');
+        break;
+      case 'mole':
+        body = bodyOf({ body: '#3c3541', belly: '#4b4351', feet: '#f0a2a8' });
+        armsS = '<g class="aL"><ellipse cx="-25" cy="16" rx="10" ry="11" fill="#f2a5a0"/><path d="M-32 10 L-34 6 M-28 7 L-29 3 M-24 7 L-23 3" stroke="#f2a5a0" stroke-width="3" stroke-linecap="round"/></g>' +
+                '<g class="aR"><ellipse cx="25" cy="16" rx="10" ry="11" fill="#f2a5a0"/><path d="M32 10 L34 6 M28 7 L29 3 M24 7 L23 3" stroke="#f2a5a0" stroke-width="3" stroke-linecap="round"/></g>';
+        head = '<ellipse cx="0" cy="-13" rx="22" ry="20" fill="#423a48"/>' +
+          eyesShut(-17, 9, '#8b8094') + eyesOpen(-17, 9, 0, 2) +
+          '<ellipse cx="0" cy="-5" rx="8" ry="6.5" fill="#f3a3ad"/><circle cx="-2.5" cy="-5" r="1.2" fill="#b4566a"/><circle cx="2.5" cy="-5" r="1.2" fill="#b4566a"/>' + mouths(3, '#d9c4d4');
+        break;
+      case 'rabbit':
+        tail = '<circle cx="24" cy="32" r="8" fill="#f6efe5"/>';
+        body = bodyOf({ body: '#a68b72', belly: '#f0e5d5', feet: '#8d725a' });
+        armsS = arm(-1, '#9c8169') + arm(1, '#9c8169');
+        head = '<g class="eL"><ellipse cx="-9" cy="-44" rx="7" ry="20" fill="#ab9178"/><ellipse cx="-9" cy="-43" rx="3.6" ry="14" fill="#f2b6be"/></g>' +
+          '<g class="eR"><ellipse cx="9" cy="-44" rx="7" ry="20" fill="#ab9178"/><ellipse cx="9" cy="-43" rx="3.6" ry="14" fill="#f2b6be"/></g>' +
+          '<ellipse cx="0" cy="-14" rx="21" ry="19" fill="#ad937a"/>' +
+          '<circle cx="-6" cy="-4" r="6.5" fill="#f0e5d5"/><circle cx="6" cy="-4" r="6.5" fill="#f0e5d5"/>' +
+          eyesShut(-16, 9, '#4a3a2e') + eyesOpen(-16, 9, 0, 3.5) +
+          '<path d="M-3 -9 L3 -9 L0 -6 Z" fill="#e57d8e"/>' + mouths(1, '#5a3a3a');
+        break;
+      case 'toad':
+        body = bodyOf({ body: '#8b9b4a', belly: '#dcd79c', feet: '#73833a', bw: 31, bh: 21 }) +
+          '<g fill="#6f7f37"><circle cx="-18" cy="10" r="3"/><circle cx="20" cy="14" r="2.5"/><circle cx="-10" cy="28" r="2"/></g>';
+        armsS = arm(-1, '#7d8d40') + arm(1, '#7d8d40');
+        head = '<circle cx="-14" cy="-22" r="9" fill="#8b9b4a"/><circle cx="14" cy="-22" r="9" fill="#8b9b4a"/>' +
+          '<ellipse cx="0" cy="-9" rx="29" ry="16" fill="#8b9b4a"/>' +
+          '<g fill="#6f7f37"><circle cx="-20" cy="-6" r="2.4"/><circle cx="21" cy="-9" r="2"/><circle cx="8" cy="-16" r="1.8"/></g>' +
+          eyesShut(-22, 14, '#4f5d22') +
+          '<g class="eo"><circle cx="-14" cy="-22" r="6" fill="#e8b33a"/><circle cx="14" cy="-22" r="6" fill="#e8b33a"/>' +
+          '<g class="pp"><ellipse cx="-14" cy="-22" rx="3.8" ry="1.8" fill="#1d1620"/><ellipse cx="14" cy="-22" rx="3.8" ry="1.8" fill="#1d1620"/></g></g>' +
+          '<path d="M-16 -2 Q0 4 16 -2" fill="none" stroke="#4f5d22" stroke-width="2" stroke-linecap="round"/>' + mouths(-1, '#4f5d22');
+        break;
+      case 'mouse':
+        tail = '<path d="M18 34 C44 40 50 10 36 4" fill="none" stroke="#e8a2ad" stroke-width="3" stroke-linecap="round"/>';
+        body = bodyOf({ body: '#9b7b5d', belly: '#eddcc6', feet: '#e8a2ad', bw: 24, bh: 21 });
+        armsS = arm(-1, '#93745a') + arm(1, '#93745a');
+        head = '<circle cx="-17" cy="-30" r="12.5" fill="#a2805f"/><circle cx="17" cy="-30" r="12.5" fill="#a2805f"/>' +
+          '<circle cx="-17" cy="-30" r="8" fill="#f2b9c2"/><circle cx="17" cy="-30" r="8" fill="#f2b9c2"/>' +
+          '<ellipse cx="0" cy="-13" rx="20" ry="18" fill="#a2805f"/><ellipse cx="0" cy="-5" rx="9" ry="7" fill="#eddcc6"/>' +
+          eyesShut(-15, 8, '#4a3626') + eyesOpen(-15, 8, 0, 3.6) +
+          '<circle cx="0" cy="-8" r="2.8" fill="#e2788a"/>' +
+          '<path d="M-6 -6 L-20 -9 M-6 -4 L-20 -2 M6 -6 L20 -9 M6 -4 L20 -2" stroke="#f6eee4" stroke-width="1" opacity=".8"/>' + mouths(-1, '#5a3a2a');
+        break;
+      case 'squirrel':
+        tail = '<path d="M12 34 C62 34 62 -40 28 -42 C10 -43 12 -26 26 -24 C42 -20 38 12 10 16 Z" fill="#b9562a"/>' +
+          '<path d="M22 28 C48 24 50 -26 30 -34" fill="none" stroke="#d27a45" stroke-width="5" stroke-linecap="round"/>';
+        body = bodyOf({ body: '#c4612e', belly: '#f3d7b2', feet: '#a64e24' });
+        armsS = arm(-1, '#b4582a') + arm(1, '#b4582a');
+        head = '<path d="M-20 -24 L-17 -44 L-6 -30 Z" fill="#c8662f"/><path d="M20 -24 L17 -44 L6 -30 Z" fill="#c8662f"/>' +
+          '<path d="M-17 -44 l-3 -6 M-17 -44 l1 -7 M17 -44 l3 -6 M17 -44 l-1 -7" stroke="#8d3d1c" stroke-width="2.4" stroke-linecap="round"/>' +
+          '<ellipse cx="0" cy="-14" rx="21" ry="19" fill="#c8662f"/><ellipse cx="0" cy="-5" rx="11" ry="8" fill="#f3d7b2"/>' +
+          eyesShut(-16, 9, '#4a2412') + eyesOpen(-16, 9, 0, 3.6) +
+          '<circle cx="0" cy="-9" r="2.6" fill="#3a1d12"/>' + mouths(-2, '#5a2a1a');
+        break;
+      case 'fox':
+        tail = '<path d="M14 32 C54 40 62 6 44 -6 C40 10 30 20 14 22 Z" fill="#d96f24"/><path d="M44 -6 C52 2 54 10 52 16 C46 12 42 6 44 -6 Z" fill="#fbf3e8"/>';
+        body = bodyOf({ body: '#e27b2d', belly: '#fbf3e8', feet: '#2f2420' });
+        armsS = arm(-1, '#d2702a') + arm(1, '#d2702a');
+        head = '<path d="M-21 -22 L-19 -46 L-5 -32 Z" fill="#e5802f"/><path d="M21 -22 L19 -46 L5 -32 Z" fill="#e5802f"/>' +
+          '<path d="M-19 -46 L-21 -38 L-15 -40 Z M19 -46 L21 -38 L15 -40 Z" fill="#2f2420"/>' +
+          '<ellipse cx="0" cy="-14" rx="23" ry="19" fill="#e5802f"/>' +
+          '<path d="M-23 -12 Q-12 6 0 0 Q12 6 23 -12 Q12 -4 0 -6 Q-12 -4 -23 -12 Z" fill="#fbf3e8"/>' +
+          eyesShut(-17, 9, '#5a2e10') + eyesOpen(-17, 9, 0, 3.5) +
+          '<ellipse cx="0" cy="-6" rx="3.6" ry="2.8" fill="#1d1620"/>' + mouths(0, '#5a2e10');
+        break;
+      case 'bat':
+        body = bodyOf({ body: '#5a4637', belly: '#7b604e', feet: '#3c2e24', bw: 21, bh: 20 });
+        armsS = '<g class="aL"><path d="M-17 4 L-48 -8 L-40 8 L-48 22 L-36 20 L-18 28 Z" fill="#6e5444" stroke="#4a382c" stroke-width="2" stroke-linejoin="round"/></g>' +
+                '<g class="aR"><path d="M17 4 L48 -8 L40 8 L48 22 L36 20 L18 28 Z" fill="#6e5444" stroke="#4a382c" stroke-width="2" stroke-linejoin="round"/></g>';
+        head = '<path d="M-19 -18 L-16 -44 L-4 -28 Z" fill="#5f4a3b"/><path d="M19 -18 L16 -44 L4 -28 Z" fill="#5f4a3b"/>' +
+          '<path d="M-15 -24 L-14 -38 L-8 -29 Z M15 -24 L14 -38 L8 -29 Z" fill="#e7a0a8"/>' +
+          '<ellipse cx="0" cy="-13" rx="19" ry="17" fill="#5f4a3b"/>' +
+          eyesShut(-15, 8, '#c4a898') + eyesOpen(-15, 8, 4, 2.6, '#fff8e8') +
+          '<path d="M-3 -8 L3 -8 L0 -5 Z" fill="#e7a0a8"/>' + mouths(-1, '#e9d6c8');
+        break;
+    }
+    s = '<g class="flip"><g class="lift">' + tail + body + armsS + '<g class="hd">' + head + '</g></g></g>';
+    return s;
+  }
+
+  // ---------------------------------------------------------------------
+  //  Flowers. Each wants one colour of light, or a mix. The bud shows
+  //  which, and the dots under it show the recipe: a yellow daffodil has a
+  //  red dot and a green dot, and each lights as its colour arrives.
+  // ---------------------------------------------------------------------
+  var FL = {
+    R: { c: '#ee3b40', d: '#a81e25', n: 5, sh: 'cup', mid: '#6a1a1a' },
+    G: { c: '#3cc45c', d: '#22803a', n: 4, sh: 'heart', mid: '#2b8f40' },
+    B: { c: '#4f7cf0', d: '#2c4fb0', n: 6, sh: 'bell', mid: '#e8ecff' },
+    Y: { c: '#ffd230', d: '#d29a10', n: 6, sh: 'point', mid: '#ff9a1e', trumpet: true },
+    M: { c: '#e348d0', d: '#a12a92', n: 6, sh: 'point', mid: '#ffd04a' },
+    C: { c: '#4fdcf2', d: '#2a9fb6', n: 5, sh: 'round', mid: '#ffe15a' },
+    O: { c: '#fbfbff', d: '#c3d2e6', n: 6, sh: 'drop', mid: '#7dc47a' },
+    U: { c: '#fff4d8', d: '#c9b99a', n: 6, sh: 'round', mid: '#ffe7a0' }
+  };
+  var PETAL = {
+    cup: 'M0 0 C-9 -4 -9 -16 0 -19 C9 -16 9 -4 0 0 Z',
+    heart: 'M0 0 C-11 -2 -13 -14 -6 -17 C-2 -18 0 -15 0 -12 C0 -15 2 -18 6 -17 C13 -14 11 -2 0 0 Z',
+    bell: 'M0 0 C-6 -4 -8 -14 -5 -19 L0 -15 L5 -19 C8 -14 6 -4 0 0 Z',
+    point: 'M0 0 C-6 -5 -6 -14 0 -21 C6 -14 6 -5 0 0 Z',
+    round: 'M0 0 C-9 -3 -9 -16 0 -16 C9 -16 9 -3 0 0 Z',
+    drop: 'M0 0 C-5 -3 -8 -14 0 -21 C8 -14 5 -3 0 0 Z'
+  };
+  var MASKCOL = { 0: '#fff4d8', 1: '#ff4b42', 2: '#46e05e', 4: '#5a86ff', 3: '#ffe03a', 5: '#ee55ff', 6: '#4fe2ff', 7: '#fffaf0' };
+
+  function flowerSVG(ch, need) {
+    var f = FL[ch], s = '', i, a;
+    s += '<g class="stem"><path d="M0 40 C-3 24 3 8 0 -12" fill="none" stroke="#3f8a3a" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M0 26 C-14 22 -20 12 -20 4 C-10 8 -3 14 0 26 Z" fill="#4fa548"/>' +
+      '<path d="M1 18 C14 14 20 4 20 -3 C10 2 3 8 1 18 Z" fill="#4fa548"/>';
+    s += '<g class="bud"><path d="M0 -36 C9 -26 10 -14 0 -9 C-10 -14 -9 -26 0 -36 Z" fill="' + f.c + '" stroke="' + f.d + '" stroke-width="2"/>' +
+      '<path d="M0 -9 C-8 -12 -9 -18 -7 -22 C-3 -16 0 -14 0 -9 C0 -14 3 -16 7 -22 C9 -18 8 -12 0 -9 Z" fill="#4fa548"/></g>';
+    s += '<g class="blm" transform="translate(0 -16)">';
+    for (i = 0; i < f.n; i++) {
+      a = 360 * i / f.n;
+      s += '<g class="pt" data-a="' + a + '"><path d="' + PETAL[f.sh] + '" fill="' + f.c + '" stroke="' + f.d + '" stroke-width="1.6"/></g>';
+    }
+    s += '<circle class="mid" r="' + (f.trumpet ? 7.5 : 5) + '" fill="' + f.mid + '"' + (f.trumpet ? ' stroke="#e0820e" stroke-width="2.5"' : '') + '/>';
+    s += '</g></g>';
+    // the recipe
+    if (need && need !== 7) {
+      var bits = [1, 2, 4].filter(function (b) { return need & b; });
+      s += '<g class="dots">';
+      bits.forEach(function (b, k) {
+        var x = (k - (bits.length - 1) / 2) * 12;
+        s += '<circle class="dot" data-b="' + b + '" cx="' + x + '" cy="49" r="4.6" fill="#2a1a12" stroke="' + MASKCOL[b] + '" stroke-width="2"/>';
+      });
+      s += '</g>';
+    }
+    return s;
+  }
+
+  // ---------------------------------------------------------------------
+  //  Pieces
+  // ---------------------------------------------------------------------
+  function pieceSVG(cell) {
+    var s = '';
+    if (cell.k === 'f') {
+      return '<circle r="27" fill="' + MASKCOL[cell.col] + '" opacity=".62"/>' +
+        '<circle r="27" fill="none" stroke="#8a5a34" stroke-width="7"/>' +
+        '<path d="M-14 -14 A20 20 0 0 1 4 -20" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".75"/>';
+    }
+    if (cell.tap) {
+      s += '<circle r="38" fill="#4b3220" stroke="#7a5232" stroke-width="4"/>' +
+        '<g fill="#7a5232"><circle cx="0" cy="-30" r="3"/><circle cx="30" cy="0" r="3"/><circle cx="0" cy="30" r="3"/><circle cx="-30" cy="0" r="3"/></g>';
+    } else {
+      s += '<path d="M-30 20 C-34 6 -20 -2 0 -4 C20 -2 34 6 30 20 C20 30 -20 30 -30 20 Z" fill="#7d7a78" stroke="#5c5a58" stroke-width="3"/>';
+    }
+    s += '<g class="rot">';
+    if (cell.k === 'm') {
+      s += '<rect x="-47" y="-8" width="94" height="16" rx="8" fill="#c8963e" stroke="#8a6224" stroke-width="2"/>' +
+        '<rect x="-42" y="-4" width="84" height="8" rx="4" fill="url(#r-mir)"/>' +
+        '<path d="M-30 -2 L-18 -2" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".9"/>';
+    } else if (cell.k === 's') {
+      s += '<rect x="-47" y="-7" width="94" height="14" rx="7" fill="url(#r-ice)" stroke="#d9f4ff" stroke-width="2.5"/>' +
+        '<path d="M-34 0 H34" stroke="#fff" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round" opacity=".9"/>' +
+        '<path d="M-20 -16 l3 4 M22 12 l-3 4 M30 -14 l2 5" stroke="#e9fbff" stroke-width="2" stroke-linecap="round"/>';
+    } else if (cell.k === 'p') {
+      s += '<path d="M0 -36 L33 22 L-33 22 Z" fill="url(#r-pr)" stroke="#f2f8ff" stroke-width="3" stroke-linejoin="round"/>' +
+        '<path d="M0 -24 L-20 14 M0 -24 L0 14 M0 -24 L20 14" stroke="#fff" stroke-width="1.5" opacity=".55"/>' +
+        '<path d="M-12 18 H-4 M-2 18 H6 M8 18 H16" stroke-width="4" stroke-linecap="round" opacity=".8" stroke="#ff6a5a"/>' +
+        '<path d="M-2 18 H6" stroke-width="4" stroke-linecap="round" stroke="#5ee07a"/><path d="M8 18 H16" stroke-width="4" stroke-linecap="round" stroke="#6a8cff"/>';
+    }
+    return s + '</g>';
+  }
+
+  // ---------------------------------------------------------------------
+  //  Sky and ground, shared by the hill and the rooms
+  // ---------------------------------------------------------------------
+  function skyDefs(p) {
+    return '<linearGradient id="' + p + 'sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bd1"/><stop offset=".75" stop-color="#d7d9e6"/><stop offset="1" stop-color="#f6d7b2"/></linearGradient>' +
+      '<radialGradient id="' + p + 'sun"><stop offset="0" stop-color="#fffbe8"/><stop offset=".3" stop-color="#ffe9a8" stop-opacity=".85"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + p + 'soil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a5436"/><stop offset="1" stop-color="#3b2518"/></linearGradient>' +
+      '<radialGradient id="' + p + 'hole"><stop offset="0" stop-color="#fff6d0"/><stop offset=".5" stop-color="#ffe08a" stop-opacity=".6"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient>';
+  }
+  function skyAndGround(p, W, H, gy, sun, avoid, seed) {
+    var rnd = seeded(seed), s = '', i, x;
+    s += '<rect x="0" y="0" width="' + W + '" height="' + (gy + 6) + '" fill="url(#' + p + 'sky)"/>';
+    s += '<circle cx="' + N(sun.x) + '" cy="' + N(sun.y) + '" r="' + N(sun.r * 3.4) + '" fill="url(#' + p + 'sun)"/>' +
+      '<circle cx="' + N(sun.x) + '" cy="' + N(sun.y) + '" r="' + N(sun.r) + '" fill="#fff6d8"/>';
+    // distant snowy hills
+    s += '<path d="M0 ' + N(gy - 18) + ' Q' + N(W * 0.18) + ' ' + N(gy - 46) + ' ' + N(W * 0.38) + ' ' + N(gy - 22) + ' T' + N(W * 0.74) + ' ' + N(gy - 26) + ' T' + W + ' ' + N(gy - 30) + ' V' + gy + ' H0 Z" fill="#c4cfe2"/>';
+    s += '<path d="M0 ' + N(gy - 6) + ' Q' + N(W * 0.3) + ' ' + N(gy - 24) + ' ' + N(W * 0.55) + ' ' + N(gy - 8) + ' T' + W + ' ' + N(gy - 12) + ' V' + gy + ' H0 Z" fill="#dde5f1"/>';
+    // trees, kept off the light holes
+    var nt = Math.max(3, Math.round(W / 120));
+    for (i = 0; i < nt; i++) {
+      x = (i + 0.3 + rnd() * 0.4) * W / nt;
+      if (avoid.some(function (a) { return Math.abs(a - x) < 40; })) { continue; }
+      var hgt = clamp(gy * (0.35 + rnd() * 0.2), 24, 80);
+      if (rnd() < 0.5) {
+        s += '<g transform="translate(' + N(x) + ' ' + N(gy - 2) + ')"><path d="M-2 0 V' + N(-hgt * 0.25) + '" stroke="#5b4636" stroke-width="5"/>' +
+          '<path d="M0 ' + N(-hgt) + ' L' + N(hgt * 0.32) + ' ' + N(-hgt * 0.22) + ' H' + N(-hgt * 0.32) + ' Z" fill="#2f6150"/>' +
+          '<path d="M0 ' + N(-hgt) + ' L' + N(hgt * 0.16) + ' ' + N(-hgt * 0.6) + ' Q0 ' + N(-hgt * 0.52) + ' ' + N(-hgt * 0.16) + ' ' + N(-hgt * 0.6) + ' Z" fill="#f4f8ff"/></g>';
+      } else {
+        s += '<g transform="translate(' + N(x) + ' ' + N(gy - 2) + ')" stroke="#5e4a50" stroke-linecap="round" fill="none">' +
+          '<path d="M0 0 V' + N(-hgt) + '" stroke-width="5"/><path d="M0 ' + N(-hgt * 0.5) + ' L' + N(hgt * 0.3) + ' ' + N(-hgt * 0.85) + ' M0 ' + N(-hgt * 0.65) + ' L' + N(-hgt * 0.28) + ' ' + N(-hgt * 0.95) + ' M0 ' + N(-hgt * 0.35) + ' L' + N(-hgt * 0.25) + ' ' + N(-hgt * 0.6) + '" stroke-width="3"/></g>';
+      }
+    }
+    s += '<rect x="0" y="' + gy + '" width="' + W + '" height="' + (H - gy) + '" fill="url(#' + p + 'soil)"/>';
+    // pebbles and roots in the earth
+    var np = Math.round(W * (H - gy) / 2600);
+    for (i = 0; i < np; i++) {
+      var px = rnd() * W, py = gy + 14 + rnd() * (H - gy - 14), pr = 2 + rnd() * 6;
+      s += '<ellipse cx="' + N(px) + '" cy="' + N(py) + '" rx="' + N(pr * 1.3) + '" ry="' + N(pr) + '" fill="' + (rnd() < 0.5 ? '#5e4029' : '#8b6847') + '" opacity=".7"/>';
+    }
+    var nr = Math.round(W / 90);
+    for (i = 0; i < nr; i++) {
+      x = rnd() * W;
+      var len = 30 + rnd() * 70;
+      s += '<path d="M' + N(x) + ' ' + gy + ' C' + N(x + 10) + ' ' + N(gy + len * 0.4) + ' ' + N(x - 12) + ' ' + N(gy + len * 0.7) + ' ' + N(x + 4) + ' ' + N(gy + len) + '" fill="none" stroke="#a37a52" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>';
+    }
+    // grass and snow along the top
+    var snow = 'M0 ' + (gy - 4);
+    for (x = 0; x <= W + 40; x += 40) { snow += ' Q' + N(x + 20) + ' ' + N(gy - 10 - rnd() * 4) + ' ' + N(x + 40) + ' ' + N(gy - 4); }
+    s += '<rect x="0" y="' + (gy - 2) + '" width="' + W + '" height="8" fill="#4c7a3c"/>';
+    s += '<path d="' + snow + ' V' + (gy + 3) + ' H0 Z" fill="#f6f9ff"/>';
+    return s;
+  }
+
+  // =====================================================================
+  //  Views
+  // =====================================================================
+  var VIEW = '';
+  function show(v) {
+    ['hubV', 'roomV', 'feastV'].forEach(function (id) { $(id).classList.toggle('on', id === v + 'V'); });
+    VIEW = v;
+    $('home').classList.toggle('on', v !== 'hub');
+    $('go').classList.remove('on');
+  }
+  var fading = false;
+  function fadeTo(fn) {
+    if (RM || fading) { if (!fading) { fn(); } return; }
+    fading = true;
+    $('fade').classList.add('on');
+    setTimeout(function () { fn(); $('fade').classList.remove('on'); fading = false; }, 230);
+  }
+  function sizeCanvas(cv) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return c;
+  }
+
+  // Animation state for one critter or flower on screen.
+  function makeActor(g, kind, who) {
+    var a = { g: g, kind: kind, who: who, mode: 'sleep', t: 9, lift: 0, eye: 0, yawn: 0, arms: 0, happy: 0,
+              open: 0, bounce: 0, jump: 0, wob: 0, part: false, wrong: false, look: { x: 0, y: 0 }, blink: 3 + Math.random() * 3,
+              phase: Math.random() * 6.28, cool: 0 };
+    function q(c) { return g.querySelector('.' + c); }
+    if (kind === 'critter') {
+      a.flip = q('flip'); a.liftG = q('lift'); a.hd = q('hd'); a.bd = q('bd'); a.ec = q('ec'); a.eo = q('eo'); a.pp = q('pp');
+      a.ms = q('ms'); a.my = q('my'); a.mh = q('mh'); a.aL = q('aL'); a.aR = q('aR'); a.eL = q('eL'); a.eR = q('eR');
+      a.hang = !!(CAST[who] && CAST[who].hang);
+    } else {
+      a.bud = q('bud'); a.blm = q('blm'); a.mid = q('mid'); a.stem = q('stem');
+      a.pts = Array.prototype.slice.call(g.querySelectorAll('.pt'));
+      a.dots = Array.prototype.slice.call(g.querySelectorAll('.dot'));
+    }
+    return a;
+  }
+
+  // Drive one actor towards its pose. awake/part/wrong come from the light.
+  function poseCritter(a, dt) {
+    a.t += dt;
+    var t = a.t, lift = 0, eye = 0, yawn = 0, arms = 0, happy = 0;
+    if (a.mode === 'wake') {
+      lift = ease(t / 0.45);
+      eye = t > 0.12 ? 1 : 0;
+      yawn = t < 0.15 ? 0 : t < 0.85 ? Math.sin(Math.PI * (t - 0.15) / 0.7) : 0;
+      arms = t < 0.2 ? 0 : t < 0.55 ? ease((t - 0.2) / 0.35) : t < 0.85 ? 1 : 1 - ease((t - 0.85) / 0.3);
+      happy = t > 0.95 ? 1 : 0;
+      // blinking, once awake
+      a.blink -= dt;
+      if (a.blink < 0) { a.blink = 2.5 + Math.random() * 3.5; }
+      if (t > 1.2 && a.blink < 0.12) { eye = 0.1; }
+    } else if (a.part) {
+      lift = 0.35 + 0.08 * Math.sin(t * 5);
+      eye = 0.45;
+    } else {
+      lift = a.mode === 'drowse' ? 1 - ease(t / 0.8) : 0;
+      eye = a.mode === 'drowse' && t < 0.3 ? 0.4 : 0;
+    }
+    if (a.cheer > 0) { a.cheer -= dt; }
+    a.lift += (lift - a.lift) * Math.min(1, dt * 12);
+    var bounce = 0;
+    if (!RM && a.cheer > 0) { bounce = Math.abs(Math.sin(a.cheer * 7)) * 9; }
+    if (!RM && a.jump > 0) { a.jump = Math.max(0, a.jump - dt * 2.4); bounce = Math.max(bounce, Math.sin(Math.PI * (1 - a.jump)) * 12); }
+    var L = a.lift, breathe = RM ? 0 : (a.mode === 'wake' ? 0.012 : 0.035) * Math.sin(t * (a.mode === 'wake' ? 2.4 : 1.5) + a.phase);
+    if (a.hang) {
+      // A bat sleeps upside down from the roof and flips over to wake.
+      a.flip.setAttribute('transform', 'rotate(' + N(180 * (1 - L)) + ' 0 -6)');
+      a.liftG.setAttribute('transform', 'translate(0 ' + N(-bounce) + ')');
+      var flap = a.mode === 'wake' && !RM ? Math.sin(t * 9) * 18 * (t < 1.6 ? 1 : 0.25) : (1 - L) * 32;
+      a.aL.setAttribute('transform', 'rotate(' + N(flap) + ' -17 8)');
+      a.aR.setAttribute('transform', 'rotate(' + N(-flap) + ' 17 8)');
+    } else {
+      a.liftG.setAttribute('transform', 'translate(0 ' + N((1 - L) * 5 - bounce) + ')');
+      a.aL.setAttribute('transform', 'rotate(' + N(-arms * 145 + (1 - L) * 14) + ' -20 6)');
+      a.aR.setAttribute('transform', 'rotate(' + N(arms * 145 - (1 - L) * 14) + ' 20 6)');
+    }
+    a.hd.setAttribute('transform', 'translate(0 ' + N((1 - L) * 7) + ') rotate(' + N((1 - L) * 13) + ' 0 2)');
+    a.bd.setAttribute('transform', 'translate(0 17) scale(1 ' + N(1 + breathe) + ') translate(0 -17)');
+    if (a.eL) {
+      a.eL.setAttribute('transform', 'rotate(' + N(-(1 - L) * 55) + ' -9 -28)');
+      a.eR.setAttribute('transform', 'rotate(' + N((1 - L) * 55) + ' 9 -28)');
+    }
+    var open = eye > 0.15;
+    a.ec.style.display = open ? 'none' : '';
+    a.eo.style.display = open ? '' : 'none';
+    if (open) {
+      var ey = a.eo.getBBox ? 0 : 0;
+      a.eo.setAttribute('transform', eye < 1 ? 'translate(0 -16) scale(1 ' + N(eye) + ') translate(0 16)' : '');
+      a.pp.setAttribute('transform', 'translate(' + N(a.look.x) + ' ' + N(a.look.y) + ')');
+    }
+    a.ms.style.display = yawn < 0.1 && !happy ? '' : 'none';
+    a.my.style.display = yawn >= 0.1 ? '' : 'none';
+    if (yawn >= 0.1) { a.my.setAttribute('transform', 'translate(0 2) scale(1 ' + N(0.4 + yawn) + ') translate(0 -2)'); }
+    a.mh.style.display = yawn < 0.1 && happy ? '' : 'none';
+  }
+
+  function poseFlower(a, dt) {
+    a.t += dt;
+    var want = a.mode === 'wake' ? 1 : a.part ? 0.28 : 0;
+    a.open += (want - a.open) * Math.min(1, dt * (want > a.open ? 4 : 6));
+    var o = a.open, i, wob = 0;
+    if (!RM) {
+      if (a.part) { wob = Math.sin(a.t * 7) * 4; }
+      if (a.wrong) { wob = Math.sin(a.t * 40) * 2.5 * Math.max(0, 1 - (a.t % 2.5) * 2); }
+      if (a.mode === 'wake') { wob = Math.sin(a.t * 1.8 + a.phase) * 2.5; }
+      if (a.jump > 0) { a.jump = Math.max(0, a.jump - dt * 2); wob += Math.sin(a.jump * 20) * 8 * a.jump; }
+      if (a.cheer > 0) { a.cheer -= dt; wob += Math.sin(a.cheer * 9) * 6; }
+    }
+    a.stem.setAttribute('transform', 'rotate(' + N(wob) + ' 0 40)');
+    a.bud.setAttribute('opacity', N(clamp(1 - o * 1.6, 0, 1)));
+    a.bud.setAttribute('transform', 'translate(0 -16) scale(' + N(1 - o * 0.4) + ') translate(0 16)');
+    a.blm.setAttribute('opacity', N(clamp(o * 2, 0, 1)));
+    for (i = 0; i < a.pts.length; i++) {
+      a.pts[i].setAttribute('transform', 'rotate(' + N(+a.pts[i].getAttribute('data-a') * o) + ') scale(' + N(0.25 + 0.75 * o) + ')');
+    }
+    a.mid.setAttribute('transform', 'scale(' + N(0.3 + 0.7 * o) + ')');
+  }
+
+  // =====================================================================
+  //  The hill: every room, joined by one tunnel
+  // =====================================================================
+  var HUB = { nodes: [], path: [], cub: null, walk: null, r: 30, flakes: [], parade: -1 };
+
+  function hubLayout() {
+    var W = window.innerWidth, H = window.innerHeight, land = W / H > 1.05;
+    var gy = Math.round(clamp(H * (land ? 0.2 : 0.16), 92, 180));
+    var cols = land ? 7 : 4, rows = land ? 4 : 7;
+    var top = gy + H * 0.05, bot = H - H * 0.045, left = W * 0.06, right = W * 0.94;
+    var cw = (right - left) / cols, chh = (bot - top) / rows;
+    var r = Math.min(cw, chh) * 0.35, i;
+    HUB.nodes = [];
+    for (i = 0; i < ROOMS.length; i++) {
+      var row = Math.floor(i / cols), col = row % 2 === 0 ? i % cols : cols - 1 - (i % cols);
+      HUB.nodes.push({ x: left + cw * (col + 0.5), y: top + chh * (row + 0.5) });
+    }
+    HUB.r = r; HUB.gy = gy; HUB.W = W; HUB.H = H; HUB.land = land;
+    HUB.door = { x: HUB.nodes[0].x, y: gy - 2 };
+    HUB.toy = { x: land ? W * 0.8 : W * 0.66, y: gy * 0.58, r: Math.min(gy * 0.3, 44) };
+    HUB.lamp = { x: land ? W * 0.56 : W * 0.4, y: gy * 0.55, r: Math.min(gy * 0.26, 38) };
+  }
+
+  // Where the cub waits: in the tunnel just before room k.
+  function restPoint(k) {
+    var a = k === 0 ? HUB.door : HUB.nodes[k - 1], b = HUB.nodes[Math.min(k, ROOMS.length - 1)];
+    if (k >= ROOMS.length) { a = HUB.nodes[ROOMS.length - 2]; b = HUB.nodes[ROOMS.length - 1]; }
+    var dx = a.x - b.x, dy = a.y - b.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    var off = Math.min(HUB.r * 1.15, d * 0.5);
+    if (k >= ROOMS.length) { return { x: b.x, y: b.y + HUB.r * 0.2 }; }
+    return { x: b.x + dx / d * off, y: b.y + dy / d * off };
+  }
+
+  function occupantOf(room) {
+    var t = room.targets[0];
+    return t;
+  }
+
+  function drawHub() {
+    hubLayout();
+    var W = HUB.W, H = HUB.H, gy = HUB.gy, r = HUB.r, s = '', i;
+    var svg = $('hsv');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    s += '<defs>' + skyDefs('h-') +
+      '<radialGradient id="h-lit"><stop offset="0" stop-color="#fff1c0"/><stop offset=".6" stop-color="#f6c862"/><stop offset="1" stop-color="#d0893a"/></radialGradient>' +
+      '<radialGradient id="h-halo"><stop offset="0" stop-color="#ffe7a0" stop-opacity=".55"/><stop offset="1" stop-color="#ffe7a0" stop-opacity="0"/></radialGradient>' +
+      '</defs>';
+    var sun = { x: HUB.land ? W * 0.2 : W * 0.24, y: gy * 0.42, r: Math.min(gy * 0.16, 26) };
+    s += skyAndGround('h-', W, H, gy, sun, [HUB.door.x, HUB.toy.x, HUB.lamp.x], 77);
+    // the tunnel
+    var pts = [HUB.door].concat(HUB.nodes), d = 'M' + N(pts[0].x) + ' ' + N(pts[0].y - 10);
+    for (i = 0; i < pts.length; i++) { d += ' L' + N(pts[i].x) + ' ' + N(pts[i].y); }
+    s += '<path d="' + d + '" fill="none" stroke="#8b6744" stroke-width="' + N(r * 0.78) + '" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<path d="' + d + '" fill="none" stroke="#24160f" stroke-width="' + N(r * 0.62) + '" stroke-linejoin="round" stroke-linecap="round"/>';
+    // the front door
+    s += '<ellipse cx="' + N(HUB.door.x) + '" cy="' + N(gy - 1) + '" rx="' + N(r * 0.62) + '" ry="' + N(r * 0.3) + '" fill="#24160f" stroke="#8b6744" stroke-width="3"/>';
+    // the rooms
+    var nx = nextRoom();
+    for (i = 0; i < ROOMS.length; i++) {
+      var n = HUB.nodes[i], done = isDone(i), open = isOpen(i), room = ROOMS[i];
+      var cls = 'node' + (i === nx && open ? ' nx' : '');
+      s += '<g class="' + cls + '" data-i="' + i + '" transform="translate(' + N(n.x) + ' ' + N(n.y) + ')">';
+      if (done) { s += '<circle r="' + N(r * 1.7) + '" fill="url(#h-halo)"/>'; }
+      s += '<circle r="' + N(r * 1.1) + '" fill="#8b6744"/>';
+      s += '<circle r="' + N(r) + '" fill="' + (done ? 'url(#h-lit)' : open ? '#3a2618' : '#24160f') + '" stroke="' + RIM[chapOf(i)] + '" stroke-width="' + N(Math.max(2, r * 0.08)) + '" stroke-opacity="' + (open ? 0.95 : 0.3) + '"/>';
+      var t = occupantOf(room), sc = r / 58;
+      s += '<g transform="scale(' + N(sc) + ')" opacity="' + (open ? 1 : 0.28) + '">';
+      if (t.ch === 'W') {
+        s += '<g class="hc" data-who="' + t.who + '" transform="translate(0 ' + (CAST[t.who].hang ? -6 : 4) + ') scale(' + N(CAST[t.who].s * 0.95) + ')">' + critterSVG(t.who) + '</g>';
+      } else {
+        s += '<g class="hf" transform="translate(0 2) scale(.95)">' + flowerSVG(t.ch, 0) + '</g>';
+      }
+      s += '</g>';
+      if (i === nx && open) { s += '<circle class="ring" r="' + N(r * 1.28) + '" fill="none" stroke="#ffe9a0" stroke-width="' + N(Math.max(3, r * 0.1)) + '"/>'; }
+      s += '<circle r="' + N(r * 1.2) + '" fill="transparent"/>';
+      s += '</g>';
+    }
+    // the toy room on the hilltop: a hollow stump with a door
+    var T = HUB.toy;
+    s += '<g class="toy" transform="translate(' + N(T.x) + ' ' + N(gy) + ')">' +
+      '<path d="M' + N(-T.r) + ' 2 L' + N(-T.r * 0.85) + ' ' + N(-T.r * 1.5) + ' Q0 ' + N(-T.r * 1.75) + ' ' + N(T.r * 0.85) + ' ' + N(-T.r * 1.5) + ' L' + N(T.r) + ' 2 Z" fill="#8a5a34" stroke="#5e3a1f" stroke-width="3"/>' +
+      '<ellipse cx="0" cy="' + N(-T.r * 1.56) + '" rx="' + N(T.r * 0.86) + '" ry="' + N(T.r * 0.22) + '" fill="#f6f9ff"/>' +
+      '<path d="M' + N(-T.r * 0.42) + ' 2 V' + N(-T.r * 0.6) + ' A' + N(T.r * 0.42) + ' ' + N(T.r * 0.42) + ' 0 0 1 ' + N(T.r * 0.42) + ' ' + N(-T.r * 0.6) + ' V2 Z" fill="#ffd77a"/>' +
+      '<g transform="translate(0 ' + N(-T.r * 0.55) + ') scale(' + N(T.r / 120) + ')"><path d="M0 -36 L33 22 L-33 22 Z" fill="#cfefff" stroke="#fff" stroke-width="4"/>' +
+      '<path d="M-12 18 H-4" stroke="#ff5a4a" stroke-width="6"/><path d="M-2 18 H6" stroke="#3fd05a" stroke-width="6"/><path d="M8 18 H16" stroke="#4a7cff" stroke-width="6"/></g>' +
+      '<rect x="' + N(-T.r * 1.1) + '" y="' + N(-T.r * 1.9) + '" width="' + N(T.r * 2.2) + '" height="' + N(T.r * 2) + '" fill="transparent"/></g>';
+    // after the feast, a lantern to see it again
+    if (D.fin) {
+      var Lp = HUB.lamp;
+      s += '<g class="lamp" transform="translate(' + N(Lp.x) + ' ' + N(Lp.y) + ')">' +
+        '<circle r="' + N(Lp.r * 1.6) + '" fill="url(#h-halo)"/>' +
+        '<path d="M0 ' + N(-Lp.r) + ' V' + N(-Lp.r * 0.6) + '" stroke="#5b4636" stroke-width="3"/>' +
+        '<rect x="' + N(-Lp.r * 0.5) + '" y="' + N(-Lp.r * 0.6) + '" width="' + N(Lp.r) + '" height="' + N(Lp.r * 1.2) + '" rx="' + N(Lp.r * 0.2) + '" fill="#ffd45a" stroke="#8a5a34" stroke-width="3"/>' +
+        '<path d="M' + N(-Lp.r * 0.3) + ' ' + N(-Lp.r * 0.2) + ' H' + N(Lp.r * 0.3) + '" stroke="#ff6a4a" stroke-width="3"/><path d="M' + N(-Lp.r * 0.3) + ' ' + N(Lp.r * 0.05) + ' H' + N(Lp.r * 0.3) + '" stroke="#3fd05a" stroke-width="3"/><path d="M' + N(-Lp.r * 0.3) + ' ' + N(Lp.r * 0.3) + ' H' + N(Lp.r * 0.3) + '" stroke="#4a7cff" stroke-width="3"/>' +
+        '<rect x="' + N(-Lp.r * 1.2) + '" y="' + N(-Lp.r * 1.3) + '" width="' + N(Lp.r * 2.4) + '" height="' + N(Lp.r * 2.6) + '" fill="transparent"/></g>';
+    }
+    // the cub
+    s += '<g id="hcub"><g id="hcubIn">' + critterSVG('cub') + '</g></g>';
+    svg.innerHTML = s;
+    HUB.cubG = $('hcub');
+    HUB.cub = makeActor($('hcubIn'), 'critter', 'cub');
+    HUB.cub.mode = 'wake'; HUB.cub.t = 5;
+    // the rooms' little occupants sleep or wake with the room
+    Array.prototype.forEach.call(svg.querySelectorAll('.node'), function (g) {
+      var i = +g.getAttribute('data-i'), done = isDone(i), c = g.querySelector('.hc'), f = g.querySelector('.hf'), a;
+      if (c) { a = makeActor(c, 'critter', c.getAttribute('data-who')); a.mode = done ? 'wake' : 'sleep'; a.t = 5; poseCritter(a, 0); }
+      if (f) { a = makeActor(f, 'flower'); a.mode = done ? 'wake' : 'sleep'; a.open = done ? 1 : 0; poseFlower(a, 0); }
+    });
+    if (!HUB.walk) { placeCub(restPoint(Math.max(0, nx < 0 ? ROOMS.length : nx))); }
+    sizeCanvas($('hcv'));
+  }
+
+  function placeCub(p) {
+    HUB.cubAt = p;
+    var sc = HUB.r / 60;
+    HUB.cubG.setAttribute('transform', 'translate(' + N(p.x) + ' ' + N(p.y - HUB.r * 0.05) + ') scale(' + N(sc) + ')');
+  }
+
+  function walkCub(from, to, then) {
+    if (RM) { placeCub(to); if (then) { then(); } return; }
+    var dx = to.x - from.x, dy = to.y - from.y, d = Math.sqrt(dx * dx + dy * dy);
+    HUB.walk = { from: from, via: arguments[3] || null, to: to, t: 0, dur: clamp(d / (HUB.r * 2.6), 0.6, 2.2), then: then, step: 0 };
+  }
+
+  function hubFrame(dt, now) {
+    var c = $('hcv').getContext('2d'), W = HUB.W, H = HUB.H;
+    if (HUB.walk) {
+      var w = HUB.walk, u;
+      w.t += dt;
+      u = clamp(w.t / w.dur, 0, 1);
+      var p;
+      if (w.via) {
+        p = u < 0.5 ? { x: lerp(w.from.x, w.via.x, u * 2), y: lerp(w.from.y, w.via.y, u * 2) }
+                    : { x: lerp(w.via.x, w.to.x, u * 2 - 1), y: lerp(w.via.y, w.to.y, u * 2 - 1) };
+      } else {
+        p = { x: lerp(w.from.x, w.to.x, ease(u)), y: lerp(w.from.y, w.to.y, ease(u)) };
+      }
+      var hop = Math.abs(Math.sin(w.t * 11)) * HUB.r * 0.08;
+      placeCub({ x: p.x, y: p.y - hop });
+      if (Math.floor(w.t * 3.5) > w.step) { w.step = Math.floor(w.t * 3.5); SND.step(); }
+      if (u >= 1) { HUB.walk = null; placeCub(w.to); if (w.then) { w.then(); } }
+    }
+    if (HUB.cub) { poseCritter(HUB.cub, dt); }
+    // snow, kept to the sky
+    c.clearRect(0, 0, W, H);
+    if (!RM) {
+      while (HUB.flakes.length < 36) { HUB.flakes.push({ x: Math.random() * W, y: Math.random() * HUB.gy, v: 10 + Math.random() * 18, r: 1 + Math.random() * 2, p: Math.random() * 6 }); }
+      c.fillStyle = 'rgba(255,255,255,0.85)';
+      HUB.flakes.forEach(function (f) {
+        f.y += f.v * dt; f.p += dt;
+        if (f.y > HUB.gy) { f.y = -4; f.x = Math.random() * W; }
+        c.beginPath(); c.arc(f.x + Math.sin(f.p) * 6, f.y, f.r, 0, 6.283); c.fill();
+      });
+    }
+    // the light parade before the feast
+    if (HUB.parade >= 0) {
+      HUB.parade += dt;
+      var k = Math.floor(HUB.parade / 0.09), i;
+      c.globalCompositeOperation = 'lighter';
+      for (i = 0; i < Math.min(k, ROOMS.length); i++) {
+        var n = HUB.nodes[i], a = clamp(1 - (HUB.parade - i * 0.09) / 1.2, 0, 1);
+        if (a <= 0) { continue; }
+        var g = c.createRadialGradient(n.x, n.y, 0, n.x, n.y, HUB.r * 2.4);
+        g.addColorStop(0, 'rgba(255,240,190,' + N(a * 0.9) + ')'); g.addColorStop(1, 'rgba(255,240,190,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(n.x, n.y, HUB.r * 2.4, 0, 6.283); c.fill();
+      }
+      c.globalCompositeOperation = 'source-over';
+      if (k > HUB.lastPk) { HUB.lastPk = k; if (k <= ROOMS.length) { bell(523.25 * Math.pow(2, (k % 15) / 7), 0, 0.5, 0.05); } }
+      if (HUB.parade > ROOMS.length * 0.09 + 1.2) { HUB.parade = -1; fadeTo(function () { openFeast(); }); }
+    }
+  }
+
+  function openHub(justDone) {
+    show('hub');
+    HUB.walk = null;
+    drawHub();
+    var nx = nextRoom();
+    if (justDone !== undefined && justDone >= 0) {
+      var a = HUB.cubAt;
+      if (nx === justDone + 1) {
+        // walk on through the room just lit, to the door of the next
+        placeCub(restPoint(justDone));
+        walkCub(restPoint(justDone), restPoint(nx), null, HUB.nodes[justDone]);
+      } else if (nx < 0 && !D.fin) {
+        placeCub(restPoint(justDone));
+        walkCub(restPoint(justDone), restPoint(ROOMS.length), function () {
+          D.fin = true; save();
+          HUB.parade = 0; HUB.lastPk = 0;
+        }, HUB.nodes[justDone]);
+      }
+    } else if (countDone(D) === 0 && !PL.all()) {
+      // the very start: the cub comes in at the front door
+      placeCub({ x: HUB.door.x, y: HUB.door.y - HUB.r * 0.6 });
+      walkCub({ x: HUB.door.x, y: HUB.door.y - HUB.r * 0.6 }, restPoint(0));
+    }
+  }
+
+  $('hsv').addEventListener('pointerdown', function (ev) {
+    ctx();
+    if (HUB.parade >= 0) { return; }
+    var t = ev.target;
+    if (!t || !t.closest) { return; }
+    var n = t.closest('.node');
+    if (n) {
+      var i = +n.getAttribute('data-i');
+      if (isOpen(i)) { SND.tock(); fadeTo(function () { openRoom(i); }); }
+      else { SND.clear(); }
+      return;
+    }
+    if (t.closest('.toy')) { SND.tock(); fadeTo(function () { openRoom(-1); }); return; }
+    if (t.closest('.lamp')) { SND.tock(); fadeTo(function () { openFeast(); }); return; }
+    if (t.closest('#hcub')) { SND.giggle(CAST.cub.p); HUB.cub.jump = 1; }
+  });
+
+  // =====================================================================
+  //  A room
+  // =====================================================================
+  var R = null;
+  var SPEED = 26;          // how fast new light travels, in half-cells a second
+  var TURN_GAP = 0.12;     // a piece turns at most once every 0.12 s
+  var BEAMCOL = { 1: [255, 64, 56], 2: [70, 235, 90], 4: [80, 130, 255], 3: [255, 226, 60], 5: [236, 80, 255], 6: [70, 226, 255], 7: [255, 244, 206] };
+
+  // The toy room: an empty room to fill, with buds that bloom in whatever
+  // light reaches them and a hedgehog who only wakes for real sunlight.
+  var PLAY_BASE = ['.......', '.U...U.', '.......', '...W...', '.......', '.U...U.', '.......'];
+  var CYCLE = ['.', '/', '\\', 's', 'S', 'p', 'P', 'r', 'g', 'b'];
+  function playRoom() {
+    var p = D.play, rows = PLAY_BASE.slice(), sun = 2;
+    if (p && Array.isArray(p.rows) && p.rows.length === 7 && p.rows.every(function (r) { return typeof r === 'string' && r.length === 7; })) {
+      rows = p.rows.map(function (r, y) {
+        return r.split('').map(function (ch, x) { var base = PLAY_BASE[y].charAt(x); return base === '.' && CYCLE.indexOf(ch) >= 0 ? ch : base; }).join('');
+      });
+      if (p.sun >= 0 && p.sun < 7) { sun = p.sun; }
+    }
+    var room = { id: 'play', rows: rows, sun: [{ c: sun, r: 0, d: 2 }], who: ['hedgehog'], keep: [] };
+    Sim.build(room);
+    room.start = room.solved.slice();
+    return room;
+  }
+
+  function roomLayout(room) {
+    var W = window.innerWidth, H = window.innerHeight, land = W > H * 1.05;
+    var gy = Math.round(clamp(H * (land ? 0.15 : 0.15), 70, 150));
+    var side = room.sun.some(function (s) { return s.d !== 2; }) ? 1.3 : 0.3;
+    var padB = land ? 12 : 18;
+    var availW = W - 16, availH = H - gy - 12 - padB;
+    var cs = Math.floor(Math.min(availW / (room.w + side), availH / (room.h + 0.45), 150));
+    var bw = cs * room.w, bh = cs * room.h;
+    var x0 = Math.round((W - bw) / 2);
+    var extra = Math.max(0, availH - bh - cs * 0.45);
+    var y0 = Math.round(gy + 12 + cs * 0.45 + extra * (land ? 0.5 : 0.3));
+    return { W: W, H: H, gy: gy, cs: cs, x0: x0, y0: y0, land: land };
+  }
+  function cx(c) { return R.L.x0 + R.L.cs * (c + 0.5); }
+  function cy(r) { return R.L.y0 + R.L.cs * (r + 0.5); }
+
+  function openRoom(i) {
+    var room = i < 0 ? playRoom() : ROOMS[i];
+    R = { i: i, room: room, play: i < 0, st: room.start.slice(), ang: [], last: [], segs: [], rays: [], ghosts: [],
+          front: 0, pend: -1, solved: false, winT: -1, idle: 0, hint: -1, actors: [], time: 0, sols: null, splash: [] };
+    room.taps.forEach(function (t, k) {
+      var base = t.k === 'p' ? 0 : -45, step = t.k === 'p' ? 180 : 90;
+      R.ang.push({ cur: base + step * R.st[k], to: base + step * R.st[k] });
+      R.last.push(-9);
+    });
+    show('room');
+    drawRoom();
+    recalc(true);
+  }
+
+  function drawRoom() {
+    var room = R.room, L = roomLayout(room), W = L.W, H = L.H, cs = L.cs, s = '', i;
+    R.L = L;
+    var bg = $('rbg'), fg = $('rfg');
+    bg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    fg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var tops = room.sun.filter(function (s) { return s.d === 2; }).map(function (s) { return cx(s.c); });
+    var sun;
+    if (tops.length) {
+      var mx = tops.reduce(function (a, b) { return a + b; }, 0) / tops.length;
+      sun = { x: clamp(mx + (mx < W / 2 ? -1 : 1) * W * 0.12, W * 0.12, W * 0.88), y: L.gy * 0.4, r: Math.min(L.gy * 0.17, 24) };
+    } else {
+      var lft = room.sun[0].d === 1;
+      sun = { x: lft ? W * 0.07 : W * 0.93, y: L.gy * 0.62, r: Math.min(L.gy * 0.17, 24) };
+    }
+    R.sunPt = sun;
+    s += '<defs>' + skyDefs('r-') +
+      '<radialGradient id="r-glow"><stop offset="0" stop-color="#ffe6a0" stop-opacity=".55"/><stop offset="1" stop-color="#ffe6a0" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="r-ray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c8" stop-opacity=".7"/><stop offset="1" stop-color="#fff3c8" stop-opacity=".05"/></linearGradient>' +
+      '</defs>';
+    s += skyAndGround('r-', W, H, L.gy, sun, tops, hash(room.id));
+    // soft sunlight falling on each hole
+    tops.forEach(function (x) {
+      s += '<path d="M' + N(sun.x - sun.r * 0.7) + ' ' + N(sun.y) + ' L' + N(x - cs * 0.3) + ' ' + L.gy + ' L' + N(x + cs * 0.3) + ' ' + L.gy + ' L' + N(sun.x + sun.r * 0.7) + ' ' + N(sun.y) + ' Z" fill="url(#r-ray)" opacity=".55"/>';
+    });
+    // the tunnels: a lighter rim first, then the dark inside
+    var shapes = [];
+    function cellRect(c, r, k) {
+      var x = cx(c), y = cy(r), h = cs * k / 2;
+      shapes.push({ t: 'r', x: x - h, y: y - h, w: h * 2, h: h * 2, rx: cs * 0.3 });
+    }
+    function link(x1, y1, x2, y2, wdt) {
+      shapes.push({ t: 'r', x: Math.min(x1, x2) - (x1 === x2 ? wdt / 2 : 0), y: Math.min(y1, y2) - (y1 === y2 ? wdt / 2 : 0),
+                    w: x1 === x2 ? wdt : Math.abs(x2 - x1), h: y1 === y2 ? wdt : Math.abs(y2 - y1), rx: 0, ax: x1 === x2 ? 'v' : 'h' });
+    }
+    var tw = cs * 0.74;
+    room.cells.forEach(function (cell) {
+      if (cell.k === '#') { return; }
+      cellRect(cell.c, cell.r, cell.k === 'T' ? 1.0 : 0.88);
+      var rt = Sim.at(room, cell.c + 1, cell.r), dn = Sim.at(room, cell.c, cell.r + 1);
+      if (rt && rt.k !== '#') { link(cx(cell.c), cy(cell.r), cx(cell.c + 1), cy(cell.r), tw); }
+      if (dn && dn.k !== '#') { link(cx(cell.c), cy(cell.r), cx(cell.c), cy(cell.r + 1), tw); }
+      // where four open cells meet, fill the gap between them too
+      var dg = Sim.at(room, cell.c + 1, cell.r + 1);
+      if (rt && dn && dg && rt.k !== '#' && dn.k !== '#' && dg.k !== '#') {
+        shapes.push({ t: 'r', x: cx(cell.c) + cs * 0.2, y: cy(cell.r) + cs * 0.2, w: cs * 0.6, h: cs * 0.6, rx: 0 });
+      }
+    });
+    room.sun.forEach(function (sn) {
+      if (sn.d === 2) { link(cx(sn.c), L.gy - 4, cx(sn.c), cy(0), tw); }
+      else if (sn.d === 1) { link(-10, cy(sn.r), cx(0), cy(sn.r), tw); }
+      else { link(cx(room.w - 1), cy(sn.r), W + 10, cy(sn.r), tw); }
+    });
+    function paint(grow, fill) {
+      return shapes.map(function (q) {
+        // a tunnel's rim only widens it: lengthening it too would poke
+        // little square corners out past the rounded rooms at its ends
+        var gx = q.ax === 'h' ? 0 : grow, gy2 = q.ax === 'v' ? 0 : grow;
+        return '<rect x="' + N(q.x - gx) + '" y="' + N(q.y - gy2) + '" width="' + N(q.w + gx * 2) + '" height="' + N(q.h + gy2 * 2) + '" rx="' + N(q.rx ? q.rx + grow : 0) + '" fill="' + fill + '"/>';
+      }).join('');
+    }
+    s += paint(cs * 0.06, '#93704a') + paint(0, '#26170f');
+    // light holes at the surface and doors in the hillside
+    room.sun.forEach(function (sn) {
+      if (sn.d === 2) {
+        s += '<ellipse cx="' + N(cx(sn.c)) + '" cy="' + (L.gy - 2) + '" rx="' + N(cs * 0.55) + '" ry="' + N(cs * 0.2) + '" fill="url(#r-hole)"/>';
+      } else {
+        var ex = sn.d === 1 ? 0 : W;
+        s += '<ellipse cx="' + ex + '" cy="' + N(cy(sn.r)) + '" rx="' + N(cs * 0.4) + '" ry="' + N(cs * 0.55) + '" fill="url(#r-hole)"/>';
+      }
+    });
+    // nests for sleepers, little mounds for flowers
+    room.targets.forEach(function (t) {
+      var x = cx(t.c), y = cy(t.r);
+      if (t.ch === 'W' && CAST[t.who] && CAST[t.who].hang) {
+        s += '<path d="M' + N(x - cs * 0.25) + ' ' + N(y - cs * 0.47) + ' Q' + N(x) + ' ' + N(y - cs * 0.38) + ' ' + N(x + cs * 0.25) + ' ' + N(y - cs * 0.47) + '" fill="none" stroke="#a37a52" stroke-width="' + N(cs * 0.06) + '" stroke-linecap="round"/>';
+      } else if (t.ch === 'W') {
+        s += '<ellipse cx="' + N(x) + '" cy="' + N(y + cs * 0.39) + '" rx="' + N(cs * 0.42) + '" ry="' + N(cs * 0.1) + '" fill="#b08a46"/>' +
+          '<path d="M' + N(x - cs * 0.36) + ' ' + N(y + cs * 0.36) + ' l' + N(cs * 0.1) + ' ' + N(-cs * 0.05) + ' M' + N(x + cs * 0.3) + ' ' + N(y + cs * 0.37) + ' l' + N(cs * 0.08) + ' ' + N(-cs * 0.06) + ' M' + N(x - cs * 0.1) + ' ' + N(y + cs * 0.43) + ' l' + N(cs * 0.12) + ' ' + N(-cs * 0.03) + '" stroke="#e2c27a" stroke-width="' + N(Math.max(1, cs * 0.025)) + '" stroke-linecap="round"/>';
+      } else {
+        s += '<ellipse cx="' + N(x) + '" cy="' + N(y + cs * 0.42) + '" rx="' + N(cs * 0.3) + '" ry="' + N(cs * 0.09) + '" fill="#6a4628"/>';
+      }
+    });
+    s += '<rect id="rdim" x="0" y="' + L.gy + '" width="' + W + '" height="' + (H - L.gy) + '" fill="#0b0604" opacity="' + (R.solved ? 0 : 0.32) + '"/>';
+    s += '<ellipse id="rglow" cx="' + N(L.x0 + cs * room.w / 2) + '" cy="' + N(L.y0 + cs * room.h / 2) + '" rx="' + N(cs * room.w * 0.9) + '" ry="' + N(cs * room.h * 0.9) + '" fill="url(#r-glow)" opacity="' + (R.solved ? 1 : 0) + '"/>';
+    bg.innerHTML = s;
+
+    // the foreground: pieces, sleepers, flowers
+    var f = '<defs>' +
+      '<linearGradient id="r-mir" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#b9c7d8"/><stop offset="1" stop-color="#eef4fa"/></linearGradient>' +
+      '<linearGradient id="r-ice" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9fbff" stop-opacity=".9"/><stop offset="1" stop-color="#8fd6f2" stop-opacity=".55"/></linearGradient>' +
+      '<linearGradient id="r-pr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4fbff" stop-opacity=".95"/><stop offset=".5" stop-color="#c7e6ff" stop-opacity=".75"/><stop offset="1" stop-color="#f6d6ff" stop-opacity=".85"/></linearGradient>' +
+      '</defs>';
+    var k = cs / 100;
+    room.cells.forEach(function (cell) {
+      if (cell.k === 'm' || cell.k === 's' || cell.k === 'p' || cell.k === 'f') {
+        f += '<g class="pc" data-c="' + cell.c + '" data-r="' + cell.r + '" transform="translate(' + N(cx(cell.c)) + ' ' + N(cy(cell.r)) + ') scale(' + N(k) + ')">' + pieceSVG(cell) + '</g>';
+      }
+    });
+    room.targets.forEach(function (t, gi) {
+      var x = cx(t.c), y = cy(t.r);
+      if (t.ch === 'W') {
+        var sp = CAST[t.who] || CAST.badger;
+        f += '<g class="tg" data-g="' + gi + '" transform="translate(' + N(x) + ' ' + N(y + (sp.hang ? -cs * 0.02 : cs * 0.02)) + ') scale(' + N(k * 1.08 * sp.s) + ')"><g>' + critterSVG(t.who) + '</g></g>';
+      } else {
+        f += '<g class="tg" data-g="' + gi + '" transform="translate(' + N(x) + ' ' + N(y - cs * 0.02) + ') scale(' + N(k * 0.95) + ')"><g>' + flowerSVG(t.ch, t.col) + '</g></g>';
+      }
+    });
+    if (R.play) {
+      // the sun can be moved along the top
+      f += '<circle id="psun" cx="' + N(sun.x) + '" cy="' + N(sun.y) + '" r="' + N(Math.max(sun.r * 2.2, 34)) + '" fill="transparent"/>';
+    }
+    f += '<circle id="hintc" cx="0" cy="0" r="' + N(cs * 0.5) + '" fill="none" stroke="#fff2b0" stroke-width="' + N(Math.max(3, cs * 0.08)) + '" style="display:none" class="hint"/>';
+    fg.innerHTML = f;
+    R.pcs = {};
+    Array.prototype.forEach.call(fg.querySelectorAll('.pc'), function (g) {
+      var cell = Sim.at(room, +g.getAttribute('data-c'), +g.getAttribute('data-r'));
+      R.pcs[cell.c + ',' + cell.r] = { g: g, rot: g.querySelector('.rot'), cell: cell, pop: 0 };
+    });
+    var old = R.actors;
+    R.actors = room.targets.map(function (t, gi) {
+      var g = fg.querySelector('.tg[data-g="' + gi + '"] > g');
+      var a = makeActor(g, t.ch === 'W' ? 'critter' : 'flower', t.who);
+      if (old && old[gi]) { ['mode', 't', 'lift', 'open', 'part', 'wrong', 'mask', 'cool'].forEach(function (key) { a[key] = old[gi][key]; }); }
+      a.need = t.any ? 0 : t.col; a.any = !!t.any; a.cell = t; a.mask = a.mask || 0;
+      return a;
+    });
+    R.dim = $('rdim'); R.glow = $('rglow');
+    R.ctx = sizeCanvas($('rcv'));
+    paintPieces(0);
+    R.actors.forEach(function (a) { if (a.kind === 'critter') { poseCritter(a, 0); } else { poseFlower(a, 0); } });
+    if (R.rays.length) { rebuildRays(); }
+  }
+
+  function segKey(s) { return s.c + ',' + s.r + ',' + s.d + ',' + s.half + ',' + s.m; }
+
+  // Work out the light afresh after a turn. Light already shining stays
+  // put; new light grows out from where it changed.
+  function recalc(first) {
+    var res = Sim.run(R.room, R.st), oldKeys = {}, keys = {};
+    R.segs.forEach(function (s) { oldKeys[segKey(s)] = true; });
+    var minNew = Infinity;
+    res.segs.forEach(function (s) {
+      var k = segKey(s);
+      keys[k] = true;
+      s.old = !first && !!oldKeys[k];
+      if (!s.old) { minNew = Math.min(minNew, s.at); }
+    });
+    // light that has gone fades out
+    R.segs.forEach(function (s) { if (!keys[segKey(s)]) { R.ghosts.push({ s: s, a: 1 }); } });
+    R.segs = res.segs;
+    R.walls = res.walls.concat(res.escapes.map(function (e) { return { c: e.c + DX[e.d], r: e.r + DY[e.d], d: e.d, m: e.m, at: e.at, out: true }; }));
+    R.front = RM ? 1e9 : (first ? -2 : minNew);
+    rebuildRays();
+  }
+
+  function segPts(s) {
+    var cs = R.L.cs, x = cx(s.c), y = cy(s.r), h = cs / 2, dx = DX[s.d], dy = DY[s.d];
+    if (s.half === 'in') {
+      var stop = s.stop ? cs * 0.28 : 0;
+      return [x - dx * h, y - dy * h, x - dx * stop, y - dy * stop];
+    }
+    return [x, y, x + dx * h, y + dy * h];
+  }
+
+  // Join half-cells that run on in a straight line into one ray, so a
+  // long beam is one stroke with no seams.
+  function rebuildRays() {
+    var ends = {}, rays = [];
+    R.segs.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (s) {
+      var p = segPts(s), sk = Math.round(p[0]) + ',' + Math.round(p[1]) + ',' + s.d + ',' + s.m + ',' + (s.old ? 1 : 0);
+      var ray = ends[sk];
+      if (ray && !s.stop) {
+        delete ends[sk];
+        ray.x2 = p[2]; ray.y2 = p[3]; ray.n += 1;
+      } else if (ray && s.stop) {
+        delete ends[sk];
+        ray.x2 = p[2]; ray.y2 = p[3]; ray.n += 1;
+      } else {
+        ray = { x1: p[0], y1: p[1], x2: p[2], y2: p[3], m: s.m, d: s.d, at: s.at, n: 1, old: s.old };
+        rays.push(ray);
+      }
+      ends[Math.round(ray.x2) + ',' + Math.round(ray.y2) + ',' + s.d + ',' + s.m + ',' + (s.old ? 1 : 0)] = ray;
+    });
+    R.rays = rays;
+    // the daylight coming in from outside is always there
+    R.entry = R.room.sun.map(function (sn) {
+      var x = cx(sn.c), y = cy(sn.r), h = R.L.cs / 2;
+      if (sn.d === 2) { return { x1: x, y1: R.L.gy - 2, x2: x, y2: y - h, m: 7 }; }
+      if (sn.d === 1) { return { x1: 0, y1: y, x2: x - h, y2: y, m: 7 }; }
+      return { x1: R.L.W, y1: y, x2: x + h, y2: y, m: 7 };
+    });
+  }
+
+  // How much of a ray is showing as the light travels.
+  function rayShown(ray) {
+    if (ray.old) { return 1; }
+    return clamp((R.front - ray.at) / ray.n, 0, 1);
+  }
+
+  function visibleMasks() {
+    var got = R.room.targets.map(function () { return 0; }), look = R.room.targets.map(function () { return null; });
+    R.segs.forEach(function (s) {
+      if (s.half === 'in' && s.stop && (s.old || R.front >= s.at + 1)) {
+        var t = Sim.at(R.room, s.c, s.r);
+        got[t.gi] |= s.m;
+        if (!look[t.gi]) { look[t.gi] = s.d; }
+      }
+    });
+    return { got: got, look: look };
+  }
+
+  function paintPieces(dt) {
+    R.room.taps.forEach(function (cell, k) {
+      var A = R.ang[k];
+      if (A.cur !== A.to) {
+        var step = dt * (cell.k === 'p' ? 1100 : 620);
+        A.cur = Math.abs(A.to - A.cur) <= step || RM ? A.to : A.cur + (A.to > A.cur ? step : -step);
+      }
+      var p = R.pcs[cell.c + ',' + cell.r];
+      if (p) { p.rot.setAttribute('transform', 'rotate(' + N(A.cur) + ')'); }
+    });
+    // non-turning pieces keep their drawn angle
+    Object.keys(R.pcs).forEach(function (key) {
+      var p = R.pcs[key], cell = p.cell;
+      if (!cell.tap && p.rot && (cell.k === 'm' || cell.k === 's' || cell.k === 'p')) {
+        p.rot.setAttribute('transform', 'rotate(' + (cell.k === 'p' ? cell.st * 180 : cell.st ? 45 : -45) + ')');
+      }
+      if (p.pop > 0) {
+        p.pop = Math.max(0, p.pop - dt * 4);
+        var sc = 1 + Math.sin(p.pop * Math.PI) * 0.18;
+        p.g.setAttribute('transform', 'translate(' + N(cx(cell.c)) + ' ' + N(cy(cell.r)) + ') scale(' + N(R.L.cs / 100 * sc) + ')');
+      }
+    });
+  }
+
+  function turn(k) {
+    var cell = R.room.taps[k];
+    if (R.time - R.last[k] < TURN_GAP) { return; }
+    R.last[k] = R.time;
+    R.st[k] = 1 - R.st[k];
+    R.ang[k].to += cell.k === 'p' ? 180 : 90;
+    R.idle = 0; hideHint();
+    SND.turn(cell.k);
+    R.pend = R.time + (RM ? 0 : 0.14);
+  }
+
+  function roomFrame(dt) {
+    var c = R.ctx, L = R.L, cs = L.cs, i;
+    R.time += dt;
+    if (R.pend >= 0 && R.time >= R.pend) { R.pend = -1; recalc(false); }
+    R.front += dt * SPEED;
+    paintPieces(dt);
+
+    // who has light, and what it does to them
+    var vm = visibleMasks(), allOk = R.actors.length > 0;
+    R.actors.forEach(function (a, gi) {
+      var m = vm.got[gi], full = a.any ? m !== 0 : m === a.need;
+      var part = !full && m !== 0 && (m & ~a.need) === 0 && !a.any;
+      var wrong = !full && m !== 0 && (m & ~a.need) !== 0 && !a.any;
+      a.cool -= dt;
+      if (full && a.mode !== 'wake') {
+        a.mode = 'wake'; a.t = 0;
+        if (a.cool <= 0) { a.cool = 0.8; if (a.kind === 'critter') { SND.wake((CAST[a.who] || CAST.badger).p); } else { SND.bloom(a.any ? m : a.need); } }
+      } else if (!full && a.mode === 'wake') {
+        a.mode = 'drowse'; a.t = 0;
+        if (a.cool <= 0) { a.cool = 0.5; SND.drowse(); }
+      }
+      if (part && !a.part && a.cool <= 0) { a.cool = 0.5; SND.stir(); }
+      if (wrong && !a.wrong && a.cool <= 0 && a.kind === 'flower') { a.cool = 0.5; SND.shiver(); a.t = 0; }
+      a.part = part; a.wrong = wrong; a.mask = m;
+      if (vm.look[gi] !== null) { a.look = { x: -DX[vm.look[gi]] * 1.6, y: -DY[vm.look[gi]] * 1.2 }; }
+      if (a.any && m && a.pts) {
+        var col = MASKCOL[m];
+        if (a.col !== col) { a.col = col; a.pts.forEach(function (p) { p.firstChild.setAttribute('fill', col); }); }
+      }
+      if (a.dots) { a.dots.forEach(function (d) { var b = +d.getAttribute('data-b'); d.setAttribute('fill', m & b ? MASKCOL[b] : '#2a1a12'); }); }
+      if (!full) { allOk = false; }
+      if (a.kind === 'critter') { poseCritter(a, dt); } else { poseFlower(a, dt); }
+    });
+
+    if (!R.play && !R.solved && allOk && R.pend < 0 && R.front > 1e8 - 1 || (!R.play && !R.solved && allOk && R.pend < 0 && allArrived())) { win(); }
+    if (R.solved) {
+      R.winT += dt;
+      var u = ease(R.winT / 1.2);
+      R.dim.setAttribute('opacity', N(0.32 * (1 - u)));
+      R.glow.setAttribute('opacity', N(u));
+      if (R.winT > 1.4 && !$('go').classList.contains('on')) { $('go').classList.add('on'); }
+    }
+
+    // hints
+    if (!R.play && !R.solved && CFG.hint > 0 || (!R.play && !R.solved && R.i === 0)) {
+      R.idle += dt;
+      var wait = R.i === 0 && !isDone(0) ? 5 : (CFG.hint === 2 ? 20 : CFG.hint === 1 ? 40 : 1e9);
+      if (R.idle > wait && R.hint < 0) { showHint(); }
+    }
+
+    drawLight(c, dt, L, cs);
+  }
+
+  function allArrived() {
+    // every new ray has finished travelling
+    for (var i = 0; i < R.rays.length; i++) { if (rayShown(R.rays[i]) < 1) { return false; } }
+    return true;
+  }
+
+  function drawLight(c, dt, L, cs) {
+    var i, t = R.time;
+    c.clearRect(0, 0, L.W, L.H);
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'butt';
+    var passes = [[0.72, 0.06], [0.4, 0.12], [0.17, 0.42], [0.065, 0.9]];
+    var list = [];
+    R.entry.forEach(function (e) { list.push({ x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, m: 7, a: 1 }); });
+    R.rays.forEach(function (ray) {
+      var f = rayShown(ray);
+      if (f <= 0) { return; }
+      list.push({ x1: ray.x1, y1: ray.y1, x2: lerp(ray.x1, ray.x2, f), y2: lerp(ray.y1, ray.y2, f), m: ray.m, a: 1, ray: ray, f: f });
+    });
+    R.ghosts = R.ghosts.filter(function (gh) { gh.a -= dt * 5; return gh.a > 0; });
+    R.ghosts.forEach(function (gh) { var p = segPts(gh.s); list.push({ x1: p[0], y1: p[1], x2: p[2], y2: p[3], m: gh.s.m, a: gh.a }); });
+    passes.forEach(function (ps, pi) {
+      c.lineWidth = Math.max(1.5, cs * ps[0]);
+      c.lineCap = pi === 3 ? 'round' : 'butt';
+      list.forEach(function (q) {
+        var col = BEAMCOL[q.m], wh = pi === 3 ? 0.5 : pi === 2 ? 0.12 : 0;
+        c.strokeStyle = 'rgba(' + Math.round(lerp(col[0], 255, wh)) + ',' + Math.round(lerp(col[1], 255, wh)) + ',' + Math.round(lerp(col[2], 255, wh)) + ',' + N(ps[1] * q.a * 100) / 100 + ')';
+        c.beginPath(); c.moveTo(q.x1, q.y1); c.lineTo(q.x2, q.y2); c.stroke();
+      });
+    });
+    // the leading tip of new light sparkles
+    list.forEach(function (q) {
+      if (q.ray && q.f < 1) {
+        var col = BEAMCOL[q.m], g = c.createRadialGradient(q.x2, q.y2, 0, q.x2, q.y2, cs * 0.35);
+        g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(' + col.join(',') + ',0.5)'); g.addColorStop(1, 'rgba(' + col.join(',') + ',0)');
+        c.fillStyle = g; c.beginPath(); c.arc(q.x2, q.y2, cs * 0.35, 0, 6.283); c.fill();
+      }
+    });
+    // where light meets earth, a warm splash
+    (R.walls || []).forEach(function (w) {
+      if (!(R.front >= w.at)) { return; }
+      var x = cx(w.c) - DX[w.d] * cs / 2, y = cy(w.r) - DY[w.d] * cs / 2, col = BEAMCOL[w.m];
+      var g = c.createRadialGradient(x, y, 0, x, y, cs * 0.3);
+      g.addColorStop(0, 'rgba(' + col.join(',') + ',0.55)'); g.addColorStop(1, 'rgba(' + col.join(',') + ',0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, cs * 0.3, 0, 6.283); c.fill();
+    });
+    // a glow on whoever the light reaches
+    R.actors.forEach(function (a) {
+      if (!a.mask) { return; }
+      var x = cx(a.cell.c), y = cy(a.cell.r), col = BEAMCOL[a.mask];
+      var g = c.createRadialGradient(x, y, 0, x, y, cs * 0.62);
+      g.addColorStop(0, 'rgba(' + col.join(',') + ',0.38)'); g.addColorStop(1, 'rgba(' + col.join(',') + ',0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, cs * 0.62, 0, 6.283); c.fill();
+    });
+    // dust motes drifting in the beams
+    if (!RM) {
+      c.fillStyle = 'rgba(255,250,230,0.55)';
+      list.forEach(function (q, qi) {
+        var dx = q.x2 - q.x1, dy = q.y2 - q.y1, len = Math.sqrt(dx * dx + dy * dy), n = Math.floor(len / cs * 1.4), k;
+        for (k = 0; k < n; k++) {
+          var u = ((k * 0.618 + qi * 0.37 + t * 0.12 * (k % 2 ? 1 : -0.7)) % 1 + 1) % 1;
+          var wob = Math.sin(t * 1.3 + k * 2.1) * cs * 0.07;
+          var px = q.x1 + dx * u + (dy / (len || 1)) * wob, py = q.y1 + dy * u - (dx / (len || 1)) * wob;
+          c.beginPath(); c.arc(px, py, Math.max(0.8, cs * 0.018), 0, 6.283); c.fill();
+        }
+      });
+    }
+    c.globalCompositeOperation = 'source-over';
+    // the sleepers' Zzz
+    R.actors.forEach(function (a, gi) {
+      if (a.kind !== 'critter' || a.mode === 'wake' || a.part) { return; }
+      var x = cx(a.cell.c) + cs * 0.22, y = cy(a.cell.r) - cs * 0.3, k;
+      if (a.hang) { y = cy(a.cell.r) + cs * 0.05; }
+      c.fillStyle = '#dfe8ff';
+      for (k = 0; k < 3; k++) {
+        var u = RM ? k / 3 : ((t * 0.35 + k / 3 + gi * 0.21) % 1);
+        c.globalAlpha = RM ? 0.7 : Math.sin(u * Math.PI) * 0.85;
+        c.font = 'bold ' + Math.round(cs * (0.12 + u * 0.12)) + 'px ui-rounded, "Trebuchet MS", sans-serif';
+        c.fillText('z', x + u * cs * 0.22 + Math.sin(u * 6) * cs * 0.04, y - u * cs * 0.38);
+      }
+      c.globalAlpha = 1;
+    });
+    // a burst when the room is done
+    if (R.solved && R.winT < 2.2 && !RM) {
+      var bx = L.x0 + cs * R.room.w / 2, by = L.y0 + cs * R.room.h / 2, u2 = R.winT / 2.2;
+      c.globalCompositeOperation = 'lighter';
+      for (i = 0; i < 28; i++) {
+        var ang = i * 2.399, rr = u2 * cs * (2 + (i % 5) * 0.6), col2 = BEAMCOL[[1, 2, 4, 3, 5, 6, 7][i % 7]];
+        c.fillStyle = 'rgba(' + col2.join(',') + ',' + N(1 - u2) + ')';
+        c.beginPath(); c.arc(bx + Math.cos(ang) * rr, by + Math.sin(ang) * rr - u2 * cs * 0.5, cs * 0.06 * (1 - u2 * 0.5), 0, 6.283); c.fill();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  function win() {
+    R.solved = true; R.winT = 0;
+    hideHint();
+    SND.win();
+    R.actors.forEach(function (a) { a.cheer = 1.6; });
+    if (!D.done[R.room.id]) { D.done[R.room.id] = 1; save(); }
+  }
+
+  function nearestSolution() {
+    if (!R.sols) { R.sols = Sim.solve(R.room); }
+    var best = null, bd = 1e9;
+    R.sols.forEach(function (s) { var d = Sim.distance(s, R.st); if (d < bd) { bd = d; best = s; } });
+    return best;
+  }
+  function showHint() {
+    var sol = nearestSolution();
+    if (!sol) { return; }
+    // of the pieces that are wrong, the one the light reaches first
+    var res = Sim.run(R.room, sol), first = {}, pick = -1, bestAt = 1e9;
+    res.segs.forEach(function (s) { var k = s.c + ',' + s.r; if (first[k] === undefined || s.at < first[k]) { first[k] = s.at; } });
+    R.room.taps.forEach(function (cell, k) {
+      if (sol[k] === R.st[k]) { return; }
+      var at = first[cell.c + ',' + cell.r];
+      if (at === undefined) { at = 5e8; }
+      if (at < bestAt) { bestAt = at; pick = k; }
+    });
+    if (pick < 0) { return; }
+    R.hint = pick;
+    var cell = R.room.taps[pick], h = $('hintc');
+    h.setAttribute('cx', N(cx(cell.c))); h.setAttribute('cy', N(cy(cell.r)));
+    h.style.display = '';
+  }
+  function hideHint() { R.hint = -1; var h = $('hintc'); if (h) { h.style.display = 'none'; } }
+
+  // Taps land on the nearest piece within most of a cell, so a small
+  // screen still has big targets.
+  $('rfg').addEventListener('pointerdown', function (ev) {
+    ctx();
+    if (!R) { return; }
+    var L = R.L, x = ev.clientX, y = ev.clientY;
+    if (R.play && ev.target && ev.target.id === 'psun') { movePlaySun(); return; }
+    var fc = (x - L.x0) / L.cs - 0.5, fr = (y - L.y0) / L.cs - 0.5;
+    var best = -1, bd = 0.85;
+    if (!R.solved) {
+      R.room.taps.forEach(function (cell, k) {
+        var d = Math.max(Math.abs(cell.c - fc), Math.abs(cell.r - fr));
+        if (d < bd) { bd = d; best = k; }
+      });
+    }
+    if (R.play) { playTap(Math.round(fc), Math.round(fr)); return; }
+    if (best >= 0) { turn(best); return; }
+    // a poke for a sleeper or a flower
+    R.actors.forEach(function (a) {
+      if (Math.max(Math.abs(a.cell.c - fc), Math.abs(a.cell.r - fr)) < 0.6) {
+        a.jump = 1;
+        if (a.kind === 'critter') {
+          if (a.mode === 'wake') { SND.giggle((CAST[a.who] || CAST.badger).p); } else { SND.snore((CAST[a.who] || CAST.badger).p); }
+        } else { SND.colour(a.need || 7, 0, 0.05); }
+      }
+    });
+  });
+
+  // ---- the toy room ----
+  function playSave() {
+    D.play = { rows: R.room.rows.slice(), sun: R.room.sun[0].c };
+    save();
+  }
+  function rebuildPlay() {
+    var room = { id: 'play', rows: R.room.rows, sun: R.room.sun, who: ['hedgehog'], keep: [] };
+    Sim.build(room);
+    room.start = room.solved.slice();
+    R.room = room; R.st = room.start.slice();
+    R.ang = room.taps.map(function (t, k) { var base = t.k === 'p' ? 0 : -45, step = t.k === 'p' ? 180 : 90; return { cur: base + step * R.st[k], to: base + step * R.st[k] }; });
+    R.last = room.taps.map(function () { return -9; });
+    drawRoom();
+    recalc(false);
+  }
+  function playTap(c, r) {
+    var room = R.room;
+    if (c < 0 || r < 0 || c >= room.w || r >= room.h) { return; }
+    var base = PLAY_BASE[r].charAt(c);
+    if (base !== '.') {
+      var a = R.actors.filter(function (q) { return q.cell.c === c && q.cell.r === r; })[0];
+      if (a) { a.jump = 1; if (a.kind === 'critter') { SND.snore(CAST.hedgehog.p); } else { SND.colour(a.mask || 7, 0, 0.05); } }
+      return;
+    }
+    var key = c + ',' + r;
+    if (R.time - (R.playLast && R.playLast[key] || -9) < TURN_GAP) { return; }
+    R.playLast = R.playLast || {}; R.playLast[key] = R.time;
+    var ch = room.rows[r].charAt(c), next = CYCLE[(CYCLE.indexOf(ch) + 1) % CYCLE.length];
+    room.rows[r] = room.rows[r].slice(0, c) + next + room.rows[r].slice(c + 1);
+    if (next === '.') { SND.clear(); } else if (next === '/' || next === '\\') { SND.turn('m'); } else if (next === 's' || next === 'S') { SND.turn('s'); } else if (next === 'p' || next === 'P') { SND.turn('p'); } else { SND.place(); }
+    rebuildPlay();
+    var p = R.pcs[key];
+    if (p) { p.pop = 1; }
+    playSave();
+  }
+  function movePlaySun() {
+    var sn = R.room.sun[0];
+    sn.c = (sn.c + 1) % R.room.w;
+    SND.place();
+    rebuildPlay();
+    playSave();
+  }
+
+  $('go').addEventListener('click', function () {
+    SND.tock();
+    var i = R ? R.i : -1;
+    fadeTo(function () { R = null; openHub(i); });
+  });
+  $('home').addEventListener('click', function () {
+    SND.tock();
+    fadeTo(function () { R = null; stopFeast(); openHub(); });
+  });
+
+  // =====================================================================
+  //  The midwinter feast
+  // =====================================================================
+  var F = null;
+  var FEAST_CAST = ['granny', 'hedgehog', 'dormouse', 'mum', 'cub', 'dad', 'rabbit', 'squirrel', 'mole', 'fox', 'mouse', 'toad', 'badger'];
+
+  function openFeast() {
+    show('feast');
+    F = { time: 0, actors: [], t0: -1, beat: -1 };
+    drawFeast();
+    startTune();
+  }
+  function stopFeast() { F = null; if (TUNE) { TUNE.stop = true; } }
+
+  function drawFeast() {
+    var W = window.innerWidth, H = window.innerHeight, land = W > H * 1.05, s = '', f = '', i;
+    var bg = $('fbg'), fg = $('ffg');
+    bg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); fg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var ty = H * (land ? 0.68 : 0.64), crystal = { x: W / 2, y: H * (land ? 0.24 : 0.22) };
+    F.W = W; F.H = H; F.ty = ty; F.cr = crystal; F.land = land;
+    s += '<defs><radialGradient id="f-hall" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#2a1a10"/></radialGradient>' +
+      '<radialGradient id="f-sky"><stop offset="0" stop-color="#fffbe6"/><stop offset="1" stop-color="#ffe6a0" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="f-beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d0" stop-opacity=".85"/><stop offset="1" stop-color="#fff6d0" stop-opacity=".25"/></linearGradient></defs>';
+    s += '<rect width="' + W + '" height="' + H + '" fill="url(#f-hall)"/>';
+    // roots across the roof
+    var rnd = seeded(7);
+    for (i = 0; i < Math.round(W / 70); i++) {
+      var rx = rnd() * W, len = H * (0.05 + rnd() * 0.12);
+      s += '<path d="M' + N(rx) + ' 0 C' + N(rx + 12) + ' ' + N(len * 0.4) + ' ' + N(rx - 10) + ' ' + N(len * 0.7) + ' ' + N(rx + 3) + ' ' + N(len) + '" fill="none" stroke="#8b6744" stroke-width="' + N(2 + rnd() * 4) + '" stroke-linecap="round"/>';
+    }
+    // the skylight and its sunbeam down to the crystal
+    s += '<ellipse cx="' + N(W / 2) + '" cy="0" rx="' + N(Math.min(W * 0.08, 50)) + '" ry="' + N(H * 0.03) + '" fill="#fff6d0"/>';
+    s += '<circle cx="' + N(W / 2) + '" cy="0" r="' + N(Math.min(W, H) * 0.14) + '" fill="url(#f-sky)"/>';
+    s += '<path d="M' + N(W / 2 - 10) + ' 0 L' + N(crystal.x - 6) + ' ' + N(crystal.y) + ' L' + N(crystal.x + 6) + ' ' + N(crystal.y) + ' L' + N(W / 2 + 10) + ' 0 Z" fill="url(#f-beam)"/>';
+    // a garland of leaves and berries
+    var gl = 'M0 ' + N(H * 0.06), k;
+    for (k = 1; k <= 6; k++) { gl += ' Q' + N(W * (k - 0.5) / 6) + ' ' + N(H * 0.13) + ' ' + N(W * k / 6) + ' ' + N(H * 0.06); }
+    s += '<path d="' + gl + '" fill="none" stroke="#2f7a42" stroke-width="7" stroke-linecap="round"/>';
+    for (k = 0; k < 24; k++) {
+      var gx = W * (k + 0.5) / 24, seg = Math.floor(gx / (W / 6)), u = (gx - seg * W / 6) / (W / 6);
+      var gy = H * 0.06 + (H * 0.07) * 4 * u * (1 - u) * 0.98;
+      s += '<circle cx="' + N(gx) + '" cy="' + N(gy + 4) + '" r="' + N(Math.max(3, W * 0.006)) + '" fill="' + (k % 3 ? '#d8323a' : '#ffd45a') + '"/>';
+    }
+    bg.innerHTML = s;
+
+    // the crystal, the bat on its root, the guests, the table, the flowers
+    var u0 = Math.min(W / (land ? 15 : 8.4), H * 0.16);
+    f += '<g transform="translate(' + N(crystal.x) + ' ' + N(crystal.y) + ') scale(' + N(u0 / 60) + ')" class="fcrys">' +
+      '<path d="M0 -30 L22 0 L0 34 L-22 0 Z" fill="#dff3ff" stroke="#fff" stroke-width="3" opacity=".92"/>' +
+      '<path d="M0 -30 L0 34 M-22 0 L22 0" stroke="#fff" stroke-width="1.5" opacity=".6"/></g>';
+    var batX = W * (land ? 0.8 : 0.78), batY = H * 0.11;
+    f += '<path d="M' + N(batX) + ' 0 V' + N(batY - u0 * 0.35) + '" stroke="#8b6744" stroke-width="5" stroke-linecap="round"/>';
+    f += '<g class="fguest" data-who="bat" transform="translate(' + N(batX) + ' ' + N(batY + u0 * 0.05) + ') scale(' + N(u0 / 100 * 0.9) + ')"><g>' + critterSVG('bat') + '</g></g>';
+    // two rows behind the table in portrait, one in landscape
+    var rowsN = land ? 2 : 3, perRow = Math.ceil(FEAST_CAST.length / rowsN), span = W * 0.9;
+    var sc0 = Math.min(span / perRow / 62, H * 0.0024);
+    FEAST_CAST.forEach(function (who, gi) {
+      var row = Math.floor(gi / perRow), col = gi % perRow, nInRow = Math.min(perRow, FEAST_CAST.length - row * perRow);
+      var gx2 = W * 0.05 + span * (col + 0.5 + (perRow - nInRow) / 2) / perRow;
+      var sc = sc0 * CAST[who].s;
+      // sitting so the table hides them from the tummy down
+      var gy2 = ty + 4 * sc - (rowsN - 1 - row) * 28 * sc0;
+      f += '<g class="fguest" data-who="' + who + '" data-row="' + row + '" transform="translate(' + N(gx2) + ' ' + N(gy2) + ') scale(' + N(sc) + ')"><g>' + critterSVG(who) + '</g></g>';
+    });
+    // the table, with a cloth long enough to hide everyone's legs
+    var drop = 46 * sc0 + 10;
+    f += '<rect x="' + N(W * 0.06) + '" y="' + N(ty + drop - 6) + '" width="' + N(W * 0.025) + '" height="' + N(H * 0.1) + '" fill="#6b4428"/><rect x="' + N(W * 0.915) + '" y="' + N(ty + drop - 6) + '" width="' + N(W * 0.025) + '" height="' + N(H * 0.1) + '" fill="#6b4428"/>';
+    var sc2 = 'M' + N(W * 0.03) + ' ' + N(ty + drop);
+    for (k = 0; k < 18; k++) { sc2 += ' q' + N(W * 0.94 / 36) + ' ' + N(H * 0.025) + ' ' + N(W * 0.94 / 18) + ' 0'; }
+    f += '<path d="' + sc2 + ' V' + N(ty + 4) + ' H' + N(W * 0.03) + ' Z" fill="#c9433a"/>';
+    f += '<rect x="' + N(W * 0.03) + '" y="' + N(ty - 3) + '" width="' + N(W * 0.94) + '" height="' + N(Math.max(10, H * 0.022)) + '" rx="6" fill="#e8dcc6"/>';
+    // food on the table: a cake, pies, berries, acorn cups, candles
+    var fu = Math.min(W / 18, H * 0.06);
+    function at(xf) { return W * xf; }
+    f += '<g transform="translate(' + N(at(0.5)) + ' ' + N(ty) + ')"><rect x="' + N(-fu) + '" y="' + N(-fu * 1.1) + '" width="' + N(fu * 2) + '" height="' + N(fu * 1.1) + '" rx="' + N(fu * 0.2) + '" fill="#8a5230"/>' +
+      '<path d="M' + N(-fu) + ' ' + N(-fu * 0.9) + ' q' + N(fu * 0.25) + ' ' + N(fu * 0.35) + ' ' + N(fu * 0.5) + ' 0 t' + N(fu * 0.5) + ' 0 t' + N(fu * 0.5) + ' 0 t' + N(fu * 0.5) + ' 0 V' + N(-fu * 1.1) + ' H' + N(-fu) + ' Z" fill="#fff8ee"/>' +
+      '<circle cx="0" cy="' + N(-fu * 1.25) + '" r="' + N(fu * 0.18) + '" fill="#d8323a"/><path d="M0 ' + N(-fu * 1.42) + ' l' + N(fu * 0.15) + ' ' + N(-fu * 0.12) + '" stroke="#2f7a42" stroke-width="3"/></g>';
+    [0.2, 0.8].forEach(function (xf) {
+      f += '<g transform="translate(' + N(at(xf)) + ' ' + N(ty) + ')"><ellipse cx="0" cy="0" rx="' + N(fu * 0.9) + '" ry="' + N(fu * 0.25) + '" fill="#f2f2f2"/><path d="M' + N(-fu * 0.75) + ' 0 Q0 ' + N(-fu * 0.8) + ' ' + N(fu * 0.75) + ' 0 Z" fill="#d8933a"/>' +
+        '<path d="M' + N(-fu * 0.3) + ' ' + N(-fu * 0.35) + ' l' + N(fu * 0.2) + ' ' + N(-fu * 0.1) + ' M' + N(fu * 0.1) + ' ' + N(-fu * 0.42) + ' l' + N(fu * 0.2) + ' ' + N(fu * 0.05) + '" stroke="#a5651f" stroke-width="2"/></g>';
+    });
+    [0.33, 0.67].forEach(function (xf, n) {
+      f += '<g transform="translate(' + N(at(xf)) + ' ' + N(ty) + ')"><path d="M' + N(-fu * 0.6) + ' ' + N(-fu * 0.2) + ' Q0 ' + N(fu * 0.35) + ' ' + N(fu * 0.6) + ' ' + N(-fu * 0.2) + ' Z" fill="#7fb0d8"/>' +
+        [-0.3, 0, 0.3, -0.15, 0.15].map(function (o, j) { return '<circle cx="' + N(o * fu) + '" cy="' + N(-fu * (0.28 + (j > 2 ? 0.18 : 0))) + '" r="' + N(fu * 0.14) + '" fill="' + (n ? '#4a3a8a' : '#d8323a') + '"/>'; }).join('') + '</g>';
+    });
+    [0.12, 0.42, 0.58, 0.88].forEach(function (xf) {
+      f += '<g transform="translate(' + N(at(xf)) + ' ' + N(ty) + ')"><rect x="' + N(-fu * 0.1) + '" y="' + N(-fu * 0.8) + '" width="' + N(fu * 0.2) + '" height="' + N(fu * 0.8) + '" fill="#fff4dc"/>' +
+        '<path class="flame" d="M0 ' + N(-fu * 1.25) + ' Q' + N(fu * 0.14) + ' ' + N(-fu * 0.95) + ' 0 ' + N(-fu * 0.82) + ' Q' + N(-fu * 0.14) + ' ' + N(-fu * 0.95) + ' 0 ' + N(-fu * 1.25) + ' Z" fill="#ffcf4a"/></g>';
+    });
+    // every flower from the rooms, blooming along the front
+    var fl = ['R', 'G', 'B', 'Y', 'M', 'C', 'O'], fs = Math.min(W / 8 / 70, H * 0.0022);
+    fl.forEach(function (ch, n) {
+      f += '<g class="fflower" transform="translate(' + N(W * (n + 0.5) / fl.length) + ' ' + N(H - fs * 42) + ') scale(' + N(fs) + ')"><g>' + flowerSVG(ch, 0) + '</g></g>';
+    });
+    fg.innerHTML = f;
+    F.actors = Array.prototype.map.call(fg.querySelectorAll('.fguest > g, .fflower > g'), function (g) {
+      var guest = g.parentNode.classList.contains('fguest'), who = g.parentNode.getAttribute('data-who');
+      var a = makeActor(g, guest ? 'critter' : 'flower', who);
+      a.mode = 'wake'; a.t = 2 + Math.random(); a.open = 1; a.lift = 1;
+      a.base = g.parentNode.getAttribute('transform');
+      a.node = g.parentNode;
+      return a;
+    });
+    F.flames = Array.prototype.slice.call(fg.querySelectorAll('.flame'));
+    F.ctx = sizeCanvas($('fcv'));
+  }
+
+  // The feast's tune: sixteen bars in C, a bell for the tune, a soft bass,
+  // chords underneath, and a tap on the offbeat. Original.
+  var TUNE = null;
+  var MEL = [[76, 1], [79, 1], [81, 1], [79, 1], [76, 1], [74, 1], [72, 2], [74, 1], [76, 1], [79, 1], [76, 1], [74, 3], [0, 1],
+             [76, 1], [79, 1], [81, 1], [84, 1], [83, 1], [81, 1], [79, 2], [81, 1], [79, 1], [76, 1], [74, 1], [72, 3], [0, 1]];
+  var CHORDS = [[48, 52, 55], [45, 48, 52], [43, 47, 50], [43, 47, 50], [48, 52, 55], [43, 47, 50], [50, 53, 57], [48, 52, 55]];
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function startTune() {
+    if (!ctx()) { TUNE = null; return; }
+    TUNE = { t0: AC.currentTime + 0.3, spb: 60 / 104, next: 0, stop: false, loops: 0 };
+    if (F) { F.t0 = TUNE.t0; }
+  }
+  function tuneTick() {
+    if (!TUNE || TUNE.stop || !AC) { return; }
+    var horizon = AC.currentTime + 0.25, bar, i, b;
+    // schedule beat by beat; the melody is laid out on a 32-beat grid
+    while (TUNE.t0 + TUNE.next * TUNE.spb < horizon) {
+      b = TUNE.next % 32; bar = Math.floor(b / 4);
+      var t = TUNE.t0 + TUNE.next * TUNE.spb - AC.currentTime;
+      if (t >= -0.05) {
+        var beatPos = 0;
+        for (i = 0; i < MEL.length; i++) {
+          if (beatPos === b && MEL[i][0]) { bell(mtof(MEL[i][0]), t, Math.min(1.4, MEL[i][1] * TUNE.spb * 1.2), 0.075); }
+          beatPos += MEL[i][1];
+        }
+        if (b % 4 === 0) {
+          CHORDS[bar].forEach(function (m) { tone(mtof(m + 12), TUNE.spb * 3.6, 'triangle', 0.022, t, 0, 0.08); });
+          tone(mtof(CHORDS[bar][0] - 12), TUNE.spb * 1.8, 'triangle', 0.09, t, 0, 0.02);
+        } else if (b % 4 === 2) {
+          tone(mtof(CHORDS[bar][0] - 12 + 7), TUNE.spb * 1.6, 'triangle', 0.07, t, 0, 0.02);
+        }
+        if (b % 2 === 1) { noise(0.05, 6000, 'highpass', 0.025, t); }
+      }
+      TUNE.next++;
+      if (TUNE.next % 32 === 0) { TUNE.loops++; if (TUNE.loops >= 3) { TUNE.stop = true; } }
+    }
+  }
+
+  function feastFrame(dt) {
+    if (!F) { return; }
+    F.time += dt;
+    tuneTick();
+    var beatPh = 0;
+    if (TUNE && !TUNE.stop && AC) { var bt = (AC.currentTime - TUNE.t0) / TUNE.spb; beatPh = bt > 0 ? bt % 1 : 0; }
+    var bob = RM || !TUNE || TUNE.stop ? 0 : Math.pow(1 - beatPh, 3);
+    F.actors.forEach(function (a, i) {
+      if (a.kind === 'critter') {
+        a.cheer = a.cheer > 0 ? a.cheer : 0;
+        poseCritter(a, dt);
+        var off = (i % 2 ? bob : 0) * 5 + (i % 2 ? 0 : (1 - bob) * 0) ;
+        a.liftG.setAttribute('transform', 'translate(0 ' + N(-off - (a.jump > 0 ? Math.sin(Math.PI * (1 - a.jump)) * 14 : 0) - (a.cheer > 0 ? Math.abs(Math.sin(a.cheer * 7)) * 9 : 0)) + ')' + (a.hang ? '' : ''));
+      } else { poseFlower(a, dt); }
+    });
+    if (!RM) { F.flames.forEach(function (fl, i) { fl.setAttribute('transform', 'scale(1 ' + N(1 + Math.sin(F.time * 13 + i * 2) * 0.08) + ')'); }); }
+    // the crystal throws a rainbow round the hall
+    var c = F.ctx, W = F.W, H = F.H, cr = F.cr;
+    c.clearRect(0, 0, W, H);
+    c.globalCompositeOperation = 'lighter';
+    var cols = [[255, 64, 56], [255, 170, 40], [255, 226, 60], [70, 235, 90], [70, 226, 255], [80, 130, 255], [200, 90, 255]];
+    var sweep = RM ? 0 : Math.sin(F.time * 0.5) * 0.35, spread = Math.PI * 0.9, len = Math.sqrt(W * W + H * H);
+    cols.forEach(function (col, i) {
+      var a = Math.PI / 2 - spread / 2 + spread * (i + 0.5) / cols.length + sweep;
+      var ex = cr.x + Math.cos(a) * len, ey = cr.y + Math.sin(a) * len;
+      var g = c.createLinearGradient(cr.x, cr.y, ex, ey);
+      g.addColorStop(0, 'rgba(' + col.join(',') + ',0.55)'); g.addColorStop(0.5, 'rgba(' + col.join(',') + ',0.14)'); g.addColorStop(1, 'rgba(' + col.join(',') + ',0)');
+      c.fillStyle = g;
+      var wdt = 0.05;
+      c.beginPath(); c.moveTo(cr.x, cr.y);
+      c.lineTo(cr.x + Math.cos(a - wdt) * len, cr.y + Math.sin(a - wdt) * len);
+      c.lineTo(cr.x + Math.cos(a + wdt) * len, cr.y + Math.sin(a + wdt) * len);
+      c.closePath(); c.fill();
+    });
+    // coloured motes
+    if (!RM) {
+      for (var i = 0; i < 40; i++) {
+        var u = ((i * 0.618 + F.time * 0.05) % 1), col2 = cols[i % cols.length];
+        var x = (i * 97.3 % W) + Math.sin(F.time + i) * 12, y = H * (1 - u);
+        c.fillStyle = 'rgba(' + col2.join(',') + ',' + N(Math.sin(u * Math.PI) * 0.7) + ')';
+        c.beginPath(); c.arc(x, y, 2.2, 0, 6.283); c.fill();
+      }
+    }
+    var g2 = c.createRadialGradient(cr.x, cr.y, 0, cr.x, cr.y, 60);
+    g2.addColorStop(0, 'rgba(255,255,255,0.8)'); g2.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g2; c.beginPath(); c.arc(cr.x, cr.y, 60, 0, 6.283); c.fill();
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  $('ffg').addEventListener('pointerdown', function (ev) {
+    ctx();
+    if (TUNE && TUNE.stop) { startTune(); }
+    var t = ev.target && ev.target.closest && ev.target.closest('.fguest, .fflower');
+    if (!t || !F) { return; }
+    var a = F.actors.filter(function (q) { return q.node === t; })[0];
+    if (!a) { return; }
+    a.jump = 1;
+    if (a.kind === 'critter') { a.cheer = 0.9; SND.giggle((CAST[a.who] || CAST.badger).p); } else { SND.bloom(7); }
+  });
+
+  // =====================================================================
+  //  The frame loop, resizing, and the way in
+  // =====================================================================
+  var lastT = 0;
+  function frame(now) {
+    var dt = lastT ? Math.min(0.05, (now - lastT) / 1000) : 0.016;
+    lastT = now;
+    try {
+      if (VIEW === 'hub') { hubFrame(dt, now); }
+      else if (VIEW === 'room' && R) { roomFrame(dt); }
+      else if (VIEW === 'feast') { feastFrame(dt); }
+    } catch (e) { if (window.console) { console.error(e); } }
+    requestAnimationFrame(frame);
+  }
+
+  var rsz = 0;
+  function onResize() {
+    clearTimeout(rsz);
+    rsz = setTimeout(function () {
+      if (VIEW === 'hub') { var w = HUB.walk; HUB.walk = null; drawHub(); if (w) { placeCub(w.to); if (w.then) { w.then(); } } }
+      else if (VIEW === 'room' && R) { drawRoom(); rebuildRays(); }
+      else if (VIEW === 'feast' && F) { drawFeast(); }
+    }, 140);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // For testing from the console.
+  window.__sunbeam = {
+    rooms: ROOMS,
+    open: function (i) { openRoom(i); },
+    hub: function () { R = null; stopFeast(); openHub(); },
+    feast: function () { R = null; openFeast(); },
+    solve: function () { if (!R) { return; } var s = nearestSolution(); if (s) { R.st = s.slice(); R.room.taps.forEach(function (t, k) { var base = t.k === 'p' ? 0 : -45, step = t.k === 'p' ? 180 : 90; R.ang[k] = { cur: base + step * R.st[k], to: base + step * R.st[k] }; }); recalc(false); } },
+    tap: function (k) { turn(k); },
+    state: function () { return R ? { i: R.i, st: R.st.slice(), solved: R.solved, front: R.front } : { view: VIEW }; },
+    walkDone: function (i) { D.done[ROOMS[i].id] = 1; save(); openHub(i); }
+  };
+
+  PL.start();
+  openHub();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

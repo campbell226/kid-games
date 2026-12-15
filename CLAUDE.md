@@ -109,6 +109,20 @@ banana; reaching the head wins. Matching is exact or a homophone
 grown-up's tick and cross, so it is never a dead end. Every sound is
 synthesised, with no speech.
 
+Sunbeam Sett (`games/sunbeam-sett/`) is a wordless light puzzle: on the
+shortest day the child turns mirrors, glass and crystals to steer a sunbeam
+down into a sett, waking badgers and their neighbours and opening buds. A
+crystal splits white light into red, green and blue, and light mixes the way
+light does (red and green make yellow), on a canvas drawn with `lighter`.
+Each colour is a note, so mixed light plays a chord. 28 rooms in five
+chapters, then a midwinter feast, plus a toy room for the younger child. The
+rooms are text in the page's `rooms` block (its comment is the legend), and
+`node tools/sunbeam-check.js` reads them and the engine out of the page and
+proves each room is solvable, unsolved at the start, and has nobody awake
+before the first tap. Run it after touching a room. `window.__sunbeam`
+(open, solve, feast, walkDone) is there for testing. Every sound is
+synthesised, with no speech.
+
 Carol Karaoke (`games/carol-karaoke/`) is made for the living-room TV: landscape, huge words, a remote or keyboard (arrows, Enter, Esc) as well as taps. It is another deliberate exception to "no text", because the point is reading the words. It holds 100 original songs in one `<script id="songs-data" type="text/plain">` block, `=Title|style|key|bpm|progression|hero` then twelve lines (verse, chorus, verse; the chorus is sung again at the end). The band is synthesised live in Web Audio from the style, key and chord progression, with drums, bass and chords but no melody, because the child makes up the tune. Every sound is synthesised, with no speech. To check levels without listening, `__karaoke.render(songIndex, seconds)` renders a song offline (a quirk: an offline render has every note's gain node alive from time zero, so give each `env()` gain an initial value or the numbers lie). The song opens with three or four bars of the groove (the first is bare drums and bass) before the words start, with a 1-2-3-4 only in the last bar. All sixteen lines sit in one panel and glide past, sized and faded by distance from the line being sung. Sixteen kinds of visitor (Santa's sleigh, a penguin conga, a cartwheeling elf and so on, the `SPR` table) cross the scene in time with the music, keeping to the sky strip and the snow so they never cover the words. A tempo control (60 to 130 percent, kept in `localStorage`) works on the menu and mid-song, and on the stage the left and right arrows nudge it. The synth has a high shelf and a low-pass ahead of the compressor, because it sounds harsh in earbuds. It used to film the singer too (camera, canvas, one clip per section, shared through the Android app). That was taken out on 13 December 2026 after a day of crackle, dropouts and echo on the phone: recording is done from a second device instead. Don't put it back without a plan for running the camera, an encoder and a live synth on one phone. The history is in git, up to commit f8412f0. The menu has two tabs: "Real songs" (public-domain songs, marked `|real` on the header line and listed first in the data block) and "Silly songs" (our originals). Shuffle, Play all and Next stay inside the current tab. The sung ticks are saved by title (`carol-karaoke-sung2`), not by number. A real song uses only its public-domain words, trimmed to the twelve-line shape, and unlike the silly ones it has bespoke music: `@` lines under its header hold the tune and chords in ABC notation (`@L`, `@K`, `@pre`, `@V`, `@V2`, `@C`, `@Ce`; the key is in the comment above the data block). A soft lead voice plays the tune, the chords are the song's own, and the words are matched to the notes one syllable each (hyphens in the words, `_` for a note that carries on), so each word lights up on its real note and a line is as long as the tune's phrase, not a fixed two bars. A song that starts on a pick-up beat is fine. Take new tunes from published transcriptions and check two against each other, since a tune from memory is how the first version went wrong; Paul Hardy's Xmas Tunebook (pghardy.net, about 70 carols with chords) is a good source. Only add a tune where every word sits on a note with the check passing and no guessing: carols whose notes don't match their syllables one to one (Silent Night, Joy to the World, Hark!, God Rest Ye, The First Noel, Ding Dong's Gloria) were held back for want of a trustworthy underlay, and 6/8 tunes need triplet support the engine doesn't have (it times notes on quarter-beat steps). `__karaoke.check(songIndex)` rebuilds a song's timing and reports `problem` if words and notes don't add up. A new silly line wants 6 to 9 syllables (5 to 7 in a waltz), because words are spread evenly across two bars.
 
 ## Maps
@@ -147,7 +161,7 @@ from `games/post-a-letter/post-a-letter.html` (it sits just before
 
 Players: games that keep one child's progress apart from another's (Chess
 Quest, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to Rome,
-Pip and the Hurry-Wind) have named players. A child
+Pip and the Hurry-Wind, Sunbeam Sett) have named players. A child
 may add themselves from the picker (the + tile) without the gate; rename,
 delete, "open everything" and "start again" are parent-only, per player, in
 the panel's Players section. The picker shows only with two or more players
@@ -168,7 +182,7 @@ remembers last game's cast to save rebuilding them. It does not need the
 
 Applied so far to Chess Quest, Dictionary, Numberbots, Post a Letter,
 Post a Number, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to
-Rome, All Walks of Life and Pip and the Hurry-Wind. The others have no parent controls yet; add
+Rome, All Walks of Life, Pip and the Hurry-Wind and Sunbeam Sett. The others have no parent controls yet; add
 the gate when one needs them.
 
 ## Hosting
