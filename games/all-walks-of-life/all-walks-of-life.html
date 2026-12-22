@@ -26,6 +26,9 @@
     position: fixed; inset: 0; display: block;
     width: 100vw; height: 100vh; width: 100dvw; height: 100dvh;
   }
+  html.xmas, html.xmas body { background: #e8f1f8; }
+  /* Falling snow and Santa: over the board, under the cards. */
+  #snow { position: fixed; left: 0; top: 0; z-index: 36; pointer-events: none; }
 
   /* The people playing, along the top. */
   #hud {
@@ -223,6 +226,7 @@
     background: linear-gradient(#bfe3f7 0%, #e8f6d8 62%, #a6d48a 62.2%, #93c878 100%);
   }
   #title.open { display: flex; }
+  html.xmas #title { background: linear-gradient(#a9cfec 0%, #e3eef9 62%, #fff 62.2%, #dde9f4 100%); }
   #title h1 { margin: 0; font-size: clamp(38px, 6.4vw, 76px); color: #2c4a2e; text-shadow: 0 3px 0 #fff; text-align: center; }
   .cast { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
   .tile {
@@ -513,6 +517,7 @@
 <button id="petbtn" type="button" aria-label="Pet shop" class="hide"></button>
 <button id="giftbtn" type="button" aria-label="Give a gift" class="hide"></button>
 <div id="spin" class="hide" aria-label="Spinner"></div>
+<canvas id="snow" aria-hidden="true"></canvas>
 <div id="veil"></div>
 <div id="title"></div>
 <div id="build"></div>
@@ -639,6 +644,16 @@ var AdultGate = (function () {
       </button>
     </div>
 
+    <div class="prow">
+      <h3>Christmas</h3>
+      <p class="note">Auto dresses the game up from 15 to 31 December.</p>
+      <div class="seg" id="xmasSeg">
+        <button type="button" data-x="auto">Auto</button>
+        <button type="button" data-x="on">On</button>
+        <button type="button" data-x="off">Off</button>
+      </div>
+    </div>
+
     <button type="button" id="newGame" class="wide">End this game and start a new one</button>
     <button type="button" id="closeParent" class="wide">Back to the game</button>
   </div>
@@ -724,6 +739,20 @@ function store(k, v) {
   try { if (v == null) { localStorage.removeItem(k); } else { localStorage.setItem(k, JSON.stringify(v)); } } catch (e) { /* ignore */ }
 }
 var prefs = Object.assign({ mins: 30, sound: true }, load(PREFK) || {});
+// Christmas: the board, the people and the cards dress up from 15 to 31
+// December by the device's own date. A parent can force it on or off.
+function isXmas() {
+  if (prefs.xmas === 'on') { return true; }
+  if (prefs.xmas === 'off') { return false; }
+  var d = new Date();
+  return d.getMonth() === 11 && d.getDate() >= 15;
+}
+var XMAS = false;
+function setXmas() {
+  XMAS = isXmas();
+  document.documentElement.classList.toggle('xmas', XMAS);
+}
+setXmas();
 // Which events came up in which game, so the next few games can pick
 // others first. g counts games; ids maps an event to the game it was
 // last seen in.
@@ -1732,6 +1761,31 @@ BORN.push('You were born on Christmas Eve, the best present of all.', 'You were 
   'You were born in a hurry, in the back of a taxi.', 'You were born with a full head of hair, which stuck straight up.');
 }
 
+// ---- Christmas only (xm), from 15 December ----
+[
+  ['child', 'xmas', 'You were a shepherd in the nativity. Your tea towel kept falling off.', { mem: 1 }],
+  ['child', 'star', 'You were the star in the school nativity, and waved at Grandad all the way through.', { a: 'Star of the nativity' }],
+  ['child', 'gift', 'You hung up your stocking. In the morning there was a satsuma in the toe.', { mem: 1 }],
+  ['child', 'cake', 'You left out a mince pie and a carrot. Only crumbs were left!', { mem: 1 }],
+  ['child teen', 'snowman', 'You built a snowman taller than you, with a carrot nose.', { a: 'Snowman builder' }],
+  ['child teen', 'snowman', 'A snowball fight with the whole street. You and a new friend held the fort.', { f: 1 }],
+  ['kid', 'xmas', 'You decorated the tree. All the baubles ended up on one side.', { mem: 1 }],
+  ['teen', 'music', 'You went carol singing and got through a whole verse before the dog joined in.', { m: 2 }],
+  ['teen', 'gift', 'You made all your presents this year. Gran wears the bracelet every day.', { mem: 1 }],
+  ['young', 'cup', 'Hot chocolate at the Christmas market, with a friend you made in the queue.', { f: 1 }],
+  ['young', 'xmas', 'The Christmas lorry gave you a toot. You waved like you were six.', { mem: 1 }],
+  ['grown', 'cake', 'You baked mince pies for the neighbours.', { d: 'Mince pies for the neighbours' }],
+  ['grown', 'snowman', 'Snow! You went sledging on a tea tray and won.', { a: 'Tea tray sledger' }],
+  ['grown', 'heart', 'You helped serve Christmas dinner to people who would have been on their own.', { d: 'Christmas dinner helper' }],
+  ['grown', 'xmas', 'Your Christmas jumper lit up. Nobody could look away.', { mem: 1 }],
+  ['adult mid', 'gift', 'You stayed up very late wrapping presents and lost the end of the sticky tape eleven times.', { mem: 1 }],
+  ['mid later', 'music', 'You sang carols round the village tree and someone brought hot punch for all.', { mem: 1 }],
+  ['later', 'gift', 'You knitted everyone a Christmas jumper. They all had to wear them.', { a: 'Jumper knitter' }],
+  ['later', 'star', 'You dressed up as Santa. A very small person was completely fooled.', { d: 'Being Santa' }],
+  ['any', 'bird', 'A robin sat on your windowsill and looked you right in the eye.', { mem: 1 }],
+  ['any', 'xmas', 'You pulled a cracker and got the biggest half, a paper crown and a terrible joke.', { mem: 1 }]
+].forEach(function (c) { E(c[0], c[1], c[2], c[3], { xm: 1 }); });
+
 // Meeting people. The name is picked from NAMES; the how depends on age.
 var NAMES = ['Alfie', 'Isla', 'Oliver', 'Harry', 'Freya', 'George', 'Rhys', 'Morag', 'Lily', 'Chloe', 'Eilidh',
   'Grace', 'Ewan', 'Callum', 'Megan', 'Dylan', 'Ruby', 'Poppy', 'Bronwen', 'Hannah', 'Fergus', 'Archie', 'Daisy',
@@ -2391,21 +2445,26 @@ function buildBoard(seed, f) {
 // road points answers "is this spot clear?" quickly.
 // --------------------------------------------------------------------
 function treeS(x, y, sc, a, b) {
+  if (XMAS) {
+    return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + f1(sc) + ')"><ellipse cx="0" cy="2" rx="26" ry="8" fill="rgba(0,0,0,.14)"/>' +
+      '<rect x="-5" y="-30" width="10" height="32" rx="3" fill="#8a5a3c"/><circle cx="0" cy="-50" r="28" fill="#3f7f56"/>' +
+      '<path d="M-26-60C-18-84 18-84 26-60q-7-5-13 0q-6 7-13 1q-7-5-13 1q-6 3-13-2z" fill="#f4f9fd"/></g>';
+  }
   return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + f1(sc) + ')"><ellipse cx="0" cy="2" rx="26" ry="8" fill="rgba(0,0,0,.14)"/>' +
     '<rect x="-5" y="-30" width="10" height="32" rx="3" fill="#8a5a3c"/><circle cx="0" cy="-50" r="28" fill="' + a + '"/><circle cx="-11" cy="-60" r="12" fill="' + b + '"/></g>';
 }
 function pineS(x, y, sc) {
   return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + f1(sc) + ')"><ellipse cx="0" cy="2" rx="20" ry="6" fill="rgba(0,0,0,.14)"/>' +
-    '<rect x="-4" y="-16" width="8" height="18" fill="#7a4f30"/><path d="M0-86L22-40H-22zM0-66L26-14H-26z" fill="#3f8a4a"/></g>';
+    '<rect x="-4" y="-16" width="8" height="18" fill="#7a4f30"/><path d="M0-86L22-40H-22zM0-66L26-14H-26z" fill="#3f8a4a"/>' + (XMAS ? pineTrim() : '') + '</g>';
 }
 function bushS(x, y, sc) {
   return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + f1(sc) + ')"><ellipse cx="0" cy="2" rx="24" ry="6" fill="rgba(0,0,0,.12)"/>' +
-    '<circle cx="-12" cy="-10" r="12" fill="#5f9e4c"/><circle cx="10" cy="-10" r="13" fill="#5f9e4c"/><circle cx="0" cy="-18" r="13" fill="#6fb05a"/></g>';
+    '<circle cx="-12" cy="-10" r="12" fill="#5f9e4c"/><circle cx="10" cy="-10" r="13" fill="#5f9e4c"/><circle cx="0" cy="-18" r="13" fill="#6fb05a"/>' + (XMAS ? '<path d="M-12-23q6-10 12-9q8 0 11 9q-5-4-8-1q-5-4-8 0q-3-3-7 1z" fill="#fff"/>' : '') + '</g>';
 }
 function sheepS(x, y, flip) {
   return '<g class="wd" data-x="' + f1(x) + '" data-y="' + f1(y) + '" data-f="' + (flip ? -1 : 1) + '" transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="18" ry="5" fill="rgba(0,0,0,.12)"/>' +
     '<path d="M-9 0v-8M7 0v-8" stroke="#3b3346" stroke-width="3" stroke-linecap="round"/><ellipse cx="0" cy="-15" rx="16" ry="11" fill="#fff" stroke="#d8d2c4" stroke-width="2"/>' +
-    '<ellipse cx="16" cy="-19" rx="6" ry="7" fill="#3b3346"/></g>';
+    '<ellipse cx="16" cy="-19" rx="6" ry="7" fill="#3b3346"/>' + (XMAS ? '<path d="M10-22q3 7 8 9M11-15l-2 9" stroke="#d8322c" stroke-width="4" fill="none" stroke-linecap="round"/>' : '') + '</g>';
 }
 function cowS(x, y, flip) {
   return '<g class="wd" data-x="' + f1(x) + '" data-y="' + f1(y) + '" data-f="' + (flip ? -1 : 1) + '" transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + (flip ? -1 : 1) + ' 1)"><ellipse cx="0" cy="2" rx="26" ry="6" fill="rgba(0,0,0,.12)"/>' +
@@ -2416,7 +2475,7 @@ function houseS(x, y, wall, roof, sc) {
   return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(' + f1(sc || 1) + ')"><ellipse cx="0" cy="2" rx="44" ry="8" fill="rgba(0,0,0,.14)"/>' +
     '<rect x="-36" y="-46" width="72" height="48" fill="' + wall + '" stroke="#5a4a3a" stroke-width="2.5"/><path d="M-44-44L0-80 44-44z" fill="' + roof + '" stroke="#5a4a3a" stroke-width="2.5" stroke-linejoin="round"/>' +
     '<rect x="18" y="-82" width="10" height="20" fill="#9a5a44" stroke="#5a4a3a" stroke-width="2"/><rect x="-8" y="-26" width="16" height="28" fill="#5b6aa8" stroke="#5a4a3a" stroke-width="2"/>' +
-    '<rect x="-28" y="-36" width="14" height="13" fill="#bfe3f7" stroke="#5a4a3a" stroke-width="2"/><rect x="14" y="-36" width="14" height="13" fill="#bfe3f7" stroke="#5a4a3a" stroke-width="2"/></g>';
+    '<rect x="-28" y="-36" width="14" height="13" fill="#bfe3f7" stroke="#5a4a3a" stroke-width="2"/><rect x="14" y="-36" width="14" height="13" fill="#bfe3f7" stroke="#5a4a3a" stroke-width="2"/>' + (XMAS ? houseTrim() : '') + '</g>';
 }
 function flowersS(x, y) {
   var s = '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')">', c = ['#f2637e', '#ffd34d', '#fff', '#9b7be6'];
@@ -2424,8 +2483,40 @@ function flowersS(x, y) {
   return s + '</g>';
 }
 function pondS(x, y) {
-  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')"><ellipse cx="0" cy="-10" rx="60" ry="26" fill="#6cb6dd" stroke="#4f97c0" stroke-width="3"/>' +
+  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')"><ellipse cx="0" cy="-10" rx="60" ry="26" fill="' + (XMAS ? '#cbe8f7' : '#6cb6dd') + '" stroke="#4f97c0" stroke-width="3"/>' +
     '<path d="M-58-14v-22M-52-12v-28M50-8v-24" stroke="#4f8a3a" stroke-width="3" stroke-linecap="round"/><path d="M-10-14c6-4 14-4 18 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/></g>';
+}
+// Christmas trimmings.
+var BULBS = ['#e2483d', '#ffd34d', '#5aa9e6', '#f59ab0'];
+function bulbs(pts, r) {
+  return pts.map(function (p, i) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (r || 3.2) + '" fill="' + BULBS[i % 4] + '"/>'; }).join('');
+}
+function pineTrim() {
+  return '<path d="M0-86L9-67q-5-3-9 1q-4-5-9-1z" fill="#fff"/>' + bulbs([[-8, -47], [10, -52], [-14, -22], [2, -30], [16, -20]]);
+}
+function houseTrim() {
+  return '<path d="M-40-48L0-80 40-48 30-50 20-60 12-58 0-70-12-58-20-60-30-50z" fill="#fff"/>' +
+    bulbs([[-38, -44], [-25, -43], [-12, -44], [1, -43], [14, -44], [27, -43], [39, -44]]);
+}
+function snowmanS(x, y) {
+  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')"><ellipse cx="0" cy="2" rx="22" ry="6" fill="rgba(0,0,0,.12)"/><g fill="#fff" stroke="#a9bccd" stroke-width="2"><circle cx="0" cy="-15" r="17"/><circle cx="0" cy="-40" r="12"/></g>' +
+    '<path d="M-10-31q10 6 20 0M7-30l4 14" stroke="#d8322c" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#2c2a3a"><circle cx="-4" cy="-43" r="2"/><circle cx="4" cy="-43" r="2"/><circle cx="0" cy="-18" r="2"/><circle cx="0" cy="-9" r="2"/>' +
+    '<rect x="-8" y="-64" width="16" height="13"/><rect x="-13" y="-52" width="26" height="4" rx="2"/></g><path d="M0-40l12 2-12 3z" fill="#f29a2e"/></g>';
+}
+function presentsS(x, y) {
+  function box(bx, w, h, c, rib) {
+    return '<rect x="' + bx + '" y="' + (-h) + '" width="' + w + '" height="' + h + '" rx="2" fill="' + c + '" stroke="#5a4a3a" stroke-width="1.8"/><path d="M' + (bx + w / 2) + ' ' + (-h) + 'v' + h + '" stroke="' + rib + '" stroke-width="4"/>' +
+      '<path d="M' + (bx + w / 2) + ' ' + (-h) + 'q-10-10-6 0q10-10 12 0" stroke="' + rib + '" stroke-width="2.6" fill="none"/>';
+  }
+  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')">' + box(-24, 24, 22, '#d8322c', '#ffd34d') + box(2, 20, 15, '#3a9d4d', '#fff') + '</g>';
+}
+function bigTreeS(x, y) {
+  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')"><ellipse cx="0" cy="3" rx="70" ry="11" fill="rgba(0,0,0,.14)"/><rect x="-10" y="-26" width="20" height="30" fill="#7a4f30"/>' +
+    '<path d="M0-190L36-132H18L52-78H30L70-22H-70L-30-78H-52L-18-132H-36z" fill="#2f7a47" stroke="#1f5a33" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path d="M-24-136Q4-118 30-134M-40-82Q2-58 44-80M-58-28Q0-2 60-28" stroke="#ffd34d" stroke-width="3" fill="none"/>' +
+    bulbs([[-10, -158], [14, -142], [-6, -112], [22, -100], [-28, -96], [8, -74], [-36, -46], [34, -48], [0, -40], [-12, -68], [46, -34], [-50, -32]], 6) +
+    '<path d="M0-214l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#ffd34d" stroke="#c99a1e" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<g transform="translate(-62 6) scale(.9)">' + presentsS(0, 0) + '</g><g transform="translate(56 8) scale(.9)">' + presentsS(0, 0) + '</g></g>';
 }
 // Landmarks, a little larger than the countryside.
 var MARKS = {
@@ -2498,15 +2589,15 @@ function drawBoard(B) {
   var r = rng((B.seed ^ 0x5bd1e995) >>> 0), W = B.x1 - B.x0, H = B.y1 - B.y0, s = '';
 
   // Fields, in a loose patchwork.
-  s = '<rect x="' + f1(B.x0) + '" y="' + f1(B.y0) + '" width="' + f1(W) + '" height="' + f1(H) + '" fill="#a6d48a"/>';
-  var FC = ['#9dcf7f', '#b3dc95', '#a9d68c', '#c2e2a0', '#97c979', '#b9d98a'];
+  s = '<rect x="' + f1(B.x0) + '" y="' + f1(B.y0) + '" width="' + f1(W) + '" height="' + f1(H) + '" fill="' + (XMAS ? '#e8f1f8' : '#a6d48a') + '"/>';
+  var FC = XMAS ? ['#f4f9fd', '#e1edf6', '#fbfdff', '#edf5fb'] : ['#9dcf7f', '#b3dc95', '#a9d68c', '#c2e2a0', '#97c979', '#b9d98a'];
   for (var fy = B.y0 + 20; fy < B.seaY - 160; fy += 270) {
     for (var fx = B.x0 + 20; fx < B.x1 - 100; fx += 370) {
       if (r() < 0.6) {
         var w = 300 + r() * 50, hh = 210 + r() * 40, xx = fx + r() * 20, yy = fy + r() * 20, col = pick(FC, r);
-        s += '<rect x="' + f1(xx) + '" y="' + f1(yy) + '" width="' + f1(w) + '" height="' + f1(hh) + '" rx="28" fill="' + col + '" stroke="#7fb466" stroke-width="10"/>';
+        s += '<rect x="' + f1(xx) + '" y="' + f1(yy) + '" width="' + f1(w) + '" height="' + f1(hh) + '" rx="28" fill="' + col + '" stroke="' + (XMAS ? '#c2d6e6' : '#7fb466') + '" stroke-width="10"/>';
         if (r() < 0.35) {
-          for (var k = 1; k < 6; k++) { s += '<path d="M' + f1(xx + 18) + ' ' + f1(yy + hh * k / 6) + 'H' + f1(xx + w - 18) + '" stroke="' + mix(col, '#5f8f3f', 0.25) + '" stroke-width="5" stroke-linecap="round"/>'; }
+          for (var k = 1; k < 6; k++) { s += '<path d="M' + f1(xx + 18) + ' ' + f1(yy + hh * k / 6) + 'H' + f1(xx + w - 18) + '" stroke="' + mix(col, XMAS ? '#7f9fbf' : '#5f8f3f', 0.25) + '" stroke-width="5" stroke-linecap="round"/>'; }
         }
       }
     }
@@ -2638,6 +2729,12 @@ function drawBoard(B) {
   items.push([B.seaY - 40, MARKS.lighthouse(last.x + 220, B.seaY - 30)]);
   take(last.x - 160, B.seaY - 40); take(last.x + 220, B.seaY - 30);
 
+  if (XMAS) {
+    beside(byAge(2, mainOnly), 180, 100, 120, bigTreeS);
+    items.push([B.seaY - 45, bigTreeS(last.x - 380, B.seaY - 45)]);
+    take(last.x - 380, B.seaY - 45);
+  }
+
   // Then the countryside.
   var n = Math.round(W * H / 24000), tries = 0;
   for (var i = 0; i < n && tries < n * 4; tries++) {
@@ -2648,7 +2745,7 @@ function drawBoard(B) {
     else if (t < 0.8) { ok = place(x, y, 80, 40, sheepS(x, y, r() < 0.5)); }
     else if (t < 0.84) { ok = place(x, y, 85, 60, cowS(x, y, r() < 0.5)); }
     else if (t < 0.9) { ok = place(x, y, 115, 110, houseS(x, y, pick(['#fff6e0', '#f4d9a7', '#e8e1d0', '#f7c6d0'], r), pick(['#d1563f', '#8a8fa8', '#a8463a'], r), 0.8 + r() * 0.3)); }
-    else if (t < 0.97) { ok = place(x, y, 70, 35, flowersS(x, y)); }
+    else if (t < 0.97) { ok = place(x, y, 70, 35, !XMAS ? flowersS(x, y) : r() < 0.5 ? snowmanS(x, y) : presentsS(x, y)); }
     else { ok = place(x, y, 120, 110, pondS(x, y)); }
     if (ok) { i++; }
   }
@@ -2813,8 +2910,22 @@ function costumeHat(cs, d) {
   }
   return s;
 }
+// Christmas: a snowy band across the jumper, and a Santa hat for anyone
+// whose job doesn't already give them a hat.
+function jumper(d) {
+  var y = d.bt + (d.bb - d.bt) * 0.42, w = d.w - 1.5, z = 'M' + f1(-w) + ' ' + f1(y);
+  for (var i = 1; i <= 8; i++) { z += 'L' + f1(-w + w * i / 4) + ' ' + f1(y + (i % 2 ? -3 : 0)); }
+  return '<path d="' + z + '" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>' +
+    [-0.6, 0, 0.6].map(function (k) { return '<circle cx="' + f1(k * w) + '" cy="' + f1(y + 4.5) + '" r="1.3" fill="#fff"/>'; }).join('');
+}
+function santaHat(r, hy) {
+  return '<path d="M' + f1(-r * 0.95) + ' ' + f1(hy - r * 0.62) + 'Q' + f1(-r * 0.5) + ' ' + f1(hy - r * 1.55) + ' ' + f1(r * 0.25) + ' ' + f1(hy - r * 1.45) +
+    'Q' + f1(r * 0.95) + ' ' + f1(hy - r * 1.4) + ' ' + f1(r * 1.2) + ' ' + f1(hy - r * 0.95) + 'L' + f1(r * 0.95) + ' ' + f1(hy - r * 0.62) + 'Z" fill="#d8322c" stroke="#9c211d" stroke-width="1.2" stroke-linejoin="round"/>' +
+    '<rect x="' + f1(-r * 1.05) + '" y="' + f1(hy - r * 0.8) + '" width="' + f1(r * 2.1) + '" height="' + f1(r * 0.34) + '" rx="' + f1(r * 0.17) + '" fill="#fff" stroke="#c9d3dd" stroke-width="1"/>' +
+    '<circle cx="' + f1(r * 1.2) + '" cy="' + f1(hy - r * 0.9) + '" r="' + f1(r * 0.24) + '" fill="#fff" stroke="#c9d3dd" stroke-width="1"/>';
+}
 function jobOf(p) { return p && !p.retired ? p.job : null; }
-function person(L, st, job) {
+function person(L, st, job, plain) {
   var d = DIM[st] || DIM.adult, r = d.r, hy = d.hy, s = '';
   var hc = st === 'old' ? '#ececec' : st === 'older' ? mix(L.hair, '#c4c4c4', 0.55) : L.hair;
   var cs = costume(job, st), col = cs.col || L.col, trous = st === 'baby' ? mix(col, '#ffffff', 0.35) : st === 'child' ? '#4a5a8a' : '#3d4560';
@@ -2851,6 +2962,7 @@ function person(L, st, job) {
   }
   if (st === 'baby') { s += '<circle cx="0" cy="' + (d.bt + 6) + '" r="2" fill="#fff"/>'; }
   s += costumeBody(cs, L, d);
+  if (XMAS && !cs.col && !cs.vest && !cs.apron && !cs.tie && st !== 'older' && st !== 'old') { s += jumper(d); }
   s += '<rect x="-3.5" y="' + f1(hy + r - 3) + '" width="7" height="' + f1(d.bt - (hy + r - 3) + 2) + '" fill="' + L.skin + '"/>';
   s += '<circle cx="' + f1(-r * 0.97) + '" cy="' + (hy + 1) + '" r="3.2" fill="' + L.skin + '"/><circle cx="' + f1(r * 0.97) + '" cy="' + (hy + 1) + '" r="3.2" fill="' + L.skin + '"/>';
   s += '<circle cx="0" cy="' + hy + '" r="' + r + '" fill="' + L.skin + '"/>';
@@ -2863,6 +2975,7 @@ function person(L, st, job) {
   }
   if (st !== 'baby' || L.style !== 'long') { s += hairFront(st === 'baby' ? 'buzz' : L.style, r, hy, hc); }
   s += costumeHat(cs, d);
+  if (XMAS && !plain && !cs.hat) { s += santaHat(r, hy); }
   if (st === 'older' || st === 'old') {
     s += '<g fill="none" stroke="#3b3346" stroke-width="1.3"><circle cx="-5" cy="' + (hy + 1) + '" r="3.8"/><circle cx="5" cy="' + (hy + 1) + '" r="3.8"/><path d="M-1.2 ' + (hy + 0.6) + 'h2.4"/></g>';
   }
@@ -2872,15 +2985,29 @@ function person(L, st, job) {
   return s;
 }
 // A head-and-shoulders picture, for the chips and the cards.
-function headSVG(L, st, job) {
+function headSVG(L, st, job, plain) {
   var d = DIM[st] || DIM.adult, sz = d.r * 3.3;
-  return '<svg viewBox="' + f1(-sz / 2) + ' ' + f1(d.hy - sz * 0.46) + ' ' + f1(sz) + ' ' + f1(sz) + '" aria-hidden="true">' + person(L, st, job) + '</svg>';
+  return '<svg viewBox="' + f1(-sz / 2) + ' ' + f1(d.hy - sz * 0.46) + ' ' + f1(sz) + ' ' + f1(sz) + '" aria-hidden="true">' + person(L, st, job, plain) + '</svg>';
 }
 function figSVG(L, st, cls, job) {
   return '<svg class="' + (cls || 'fig') + '" viewBox="-34 -104 68 108" aria-hidden="true">' + person(L, st, job) + '</svg>';
 }
 // Pets walk too. Drawn facing right; flipped to face the way they go.
+// Where each pet's head is, for its Christmas antlers or hat.
+var PETTOP = { dog: ['a', 11, -31, 1], cat: ['a', 12, -29, 0.85], horse: ['a', 29, -58, 1.4], rabbit: ['h', 9.5, -21, 4.5],
+  hens: ['h', 8, -27, 4.5], guinea: ['h', 9, -15, 4.5], hamster: ['h', 8.5, -15, 4.5], tortoise: ['h', 18.5, -21, 4], parrot: ['h', 3, -39, 5] };
 function petArt(kind) {
+  var t = PETTOP[kind];
+  if (!XMAS || !t) { return petBase(kind); }
+  if (t[0] === 'a') {
+    return petBase(kind) + '<g transform="translate(' + t[1] + ' ' + t[2] + ') scale(' + t[3] + ')" fill="none" stroke="#8a5a2c" stroke-width="2.2" stroke-linecap="round">' +
+      '<path d="M-3 0Q-7-5-7-11M-6.5-6l-4-2M3 0Q7-5 7-11M6.5-6l4-2"/></g>';
+  }
+  var x = t[1], y = t[2], w = t[3];
+  return petBase(kind) + '<path d="M' + (x - w) + ' ' + y + 'Q' + x + ' ' + (y - w * 2.4) + ' ' + (x + w * 1.3) + ' ' + (y - w * 0.8) + 'L' + (x + w) + ' ' + y + 'Z" fill="#d8322c"/>' +
+    '<rect x="' + (x - w - 0.6) + '" y="' + (y - 1.2) + '" width="' + (2 * w + 1.2) + '" height="2.6" rx="1.3" fill="#fff"/><circle cx="' + (x + w * 1.3) + '" cy="' + (y - w * 0.7) + '" r="1.7" fill="#fff" stroke="#c9d3dd" stroke-width=".6"/>';
+}
+function petBase(kind) {
   var legs = function (c, xs, top) {
     return xs.map(function (x) { return '<g class="leg" data-px="' + x + '" data-py="' + top + '"><rect x="' + (x - 2) + '" y="' + top + '" width="4" height="' + (-top) + '" rx="2" fill="' + c + '"/></g>'; }).join('');
   };
@@ -2957,6 +3084,14 @@ function ic(name, x, y, s) { return '<g transform="translate(' + x + ' ' + y + '
 function pine2(x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-3" y="-14" width="6" height="14" fill="#7a4f30"/><path d="M0-62L16-18H-16zM0-46L19-8H-19z" fill="#3f8a4a"/></g>'; }
 function tree2(x, y, s) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-4" y="-26" width="8" height="26" fill="#8a5a3c"/><circle cx="0" cy="-38" r="20" fill="#5aa04a"/><circle cx="-8" cy="-46" r="9" fill="#7cc35f"/></g>'; }
 var SCN = {
+  xmas: function () {
+    var s = rc(0, 0, 320, 100, '#a8423c') + rc(0, 100, 320, 30, '#c99a62') + rc(16, 14, 66, 48, '#27406e', 4) + '<path d="M49 14v48M16 38h66" stroke="#fff6e0" stroke-width="3"/>';
+    for (var i = 0; i < 12; i++) { s += '<circle cx="' + (22 + (i * 17) % 56) + '" cy="' + (19 + (i * 29) % 39) + '" r="1.6" fill="#fff"/>'; }
+    s += rc(168, 46, 74, 58, '#8a8fa8') + rc(162, 40, 86, 9, '#d8cfb8') + rc(182, 62, 46, 42, '#3b3346', 6) + '<path d="M190 104q-4-18 12-30q-2 12 8 14q6-6 4-12q14 14 6 28z" fill="#f29a2e"/><path d="M198 104q0-10 8-16q10 8 6 16z" fill="#ffd34d"/>';
+    [174, 236].forEach(function (x, k) { s += '<path d="M' + (x - 4) + ' 49h9v18q0 6-9 4l-6-3q-2-6 6-6z" fill="' + (k ? '#3a9d4d' : '#e2483d') + '"/><rect x="' + (x - 5) + '" y="47" width="11" height="5" fill="#fff"/>'; });
+    s += pn(283, 116, 0.5, bigTreeS(0, 0));
+    return { bg: s, x: 118 };
+  },
   petshop: function (a) {
     var s = rc(0, 0, 320, 100, '#fdeccf') + rc(0, 100, 320, 30, '#d9b98a');
     s += '<g>';
@@ -3227,7 +3362,7 @@ function trailAt(a, d) {
   return { x: last.x - (d - acc) * 0.6, y: last.y + 6 };
 }
 function refreshArt(a, quiet) {
-  var p = a.p, st = stageOf(p.age), key = st + '|' + p.look.skin + p.look.hair + p.look.style + p.look.col + (jobOf(p) || '');
+  var p = a.p, st = stageOf(p.age), key = (XMAS ? 'x' : '') + st + '|' + p.look.skin + p.look.hair + p.look.style + p.look.col + (jobOf(p) || '');
   if (key !== a.key) {
     if (a.key && !quiet) { SFX.grow(); floatText(p, '★', '#f2b51e'); }
     a.key = key;
@@ -3246,7 +3381,7 @@ function refreshArt(a, quiet) {
   });
   p.pets.forEach(function (pt, j) { if (!PETS[pt.k].swim) { want.push({ k: 'pet' + j + pt.k, pet: pt.k }); } });
   want.forEach(function (w, j) {
-    var f = a.fol[j], fk = w.k + '|' + (w.pet || w.st);
+    var f = a.fol[j], fk = (XMAS ? 'x' : '') + w.k + '|' + (w.pet || w.st);
     if (!f) {
       // A new arrival starts beside its owner, in front, and so is always seen.
       f = { x: a.x + (j % 2 ? 60 : -60), y: a.y + 4, dir: 1, phase: 0, wait: 0, tx: null, slot: j, g: S('g', {}, $('actors')) };
@@ -3269,7 +3404,7 @@ function refreshArt(a, quiet) {
       a.roam.push(r);
       r.fk = ''; roamTo(r, true);
     }
-    var fk = w.st + w.look.col + w.look.hair;
+    var fk = (XMAS ? 'x' : '') + w.st + w.look.col + w.look.hair;
     if (r.fk !== fk) { r.fk = fk; clear(r.g); r.art = G(r.g, person(w.look, w.st)); collect(r, r.art); }
   });
   a.roam = a.roam.filter(function (r) {
@@ -3423,7 +3558,8 @@ function buildAmbient() {
     el.innerHTML = '<path d="M-10 0q5-8 10 0q5-8 10 0" fill="none" stroke="#3b3346" stroke-width="2.6" stroke-linecap="round"/>';
     amb.birds.push({ g: el, x: B.x0 + Math.random() * W, y: B.y0 + 100 + Math.random() * Hh * 0.8, v: 55 + Math.random() * 50, ph: Math.random() * 6 });
   }
-  for (i = 0; i < 9; i++) {
+  // No butterflies in the snow.
+  for (i = 0; i < (XMAS ? 0 : 9); i++) {
     el = S('g', {}, g);
     var c = pick(['#f2637e', '#ffd34d', '#5aa9e6', '#fff', '#b58be6']);
     el.innerHTML = '<g class="wg"><ellipse cx="-3.5" cy="-2" rx="4" ry="3" fill="' + c + '" stroke="#3b3346" stroke-width="1"/><ellipse cx="3.5" cy="-2" rx="4" ry="3" fill="' + c + '" stroke="#3b3346" stroke-width="1"/></g><rect x="-.8" y="-3" width="1.6" height="7" fill="#3b3346"/>';
@@ -3463,6 +3599,62 @@ function updateAmbient(dt) {
     a.ph += dt * 9;
     a.n.setAttribute('transform', 'translate(' + f1(a.x) + ' ' + f1(a.y - Math.abs(Math.sin(a.ph)) * 1.8) + ') scale(' + a.f + ' 1)');
   });
+}
+// Falling snow, and Santa crossing now and then. On a canvas, because
+// hundreds of moving SVG shapes flicker on the phone. None of it moves,
+// or shows, when reduced motion is asked for.
+var snow = { c: $('snow'), flakes: [], w: 0, h: 0, shown: false, t: 0, wait: 7, x: null, img: null };
+function sleighImage() {
+  var deer = function (x, nose) {
+    return '<g transform="translate(' + x + ' 46)"><path d="M-14 10l-8 16M-6 12l-2 17M10 12l8 14M16 8l14 10" stroke="#6a4324" stroke-width="4" stroke-linecap="round"/>' +
+      '<ellipse cx="0" cy="4" rx="19" ry="10" fill="#a8703f"/><path d="M12 0l10-16 8 2-8 18z" fill="#a8703f"/><ellipse cx="28" cy="-17" rx="10" ry="7" fill="#a8703f"/>' +
+      '<path d="M24-22q-6-8-4-18M21-32l-7-4M29-22q2-10 10-16M34-33l8-1" stroke="#7a5230" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="29" cy="-19" r="1.8" fill="#2c2a3a"/>' +
+      '<circle cx="37.5" cy="-16" r="3" fill="' + (nose ? '#e2483d' : '#2c2a3a') + '"/><path d="M13-5l7 13" stroke="#d8322c" stroke-width="3.5"/></g>';
+  };
+  var s = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100" viewBox="0 0 300 100">' +
+    '<path d="M70 52Q130 66 162 48M162 48Q200 62 232 46" stroke="#8a5a3c" stroke-width="2.5" fill="none"/>' + deer(168, false) + deer(240, true) +
+    '<path d="M8 76h70q16 0 14-12" stroke="#f2c230" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M24 64v12M62 64v12" stroke="#f2c230" stroke-width="4"/>' +
+    '<circle cx="24" cy="36" r="15" fill="#8a5a3c"/><path d="M6 38q6 30 30 28h38q14-4 12-22q-8 10-22 6q-20 4-34-2q-8-12-24-10z" fill="#c8302a" stroke="#8a1f1b" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<circle cx="54" cy="36" r="13" fill="#d8322c"/><circle cx="56" cy="22" r="9" fill="#f9dcc4"/><path d="M47 24q2 18 12 16q8-4 8-14q-9 7-20-2z" fill="#fff"/>' +
+    '<path d="M47 18q4-18 20-9l-2 10z" fill="#d8322c"/><rect x="46" y="15" width="21" height="5" rx="2.5" fill="#fff"/><circle cx="68" cy="12" r="4" fill="#fff"/><circle cx="59" cy="22" r="1.6" fill="#2c2a3a"/></svg>';
+  var img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  return img;
+}
+function snowTick(dt) {
+  var c = snow.c, on = XMAS && !reduced;
+  if (!on) {
+    if (snow.shown) { c.width = c.width; snow.shown = false; }
+    return;
+  }
+  var W = window.innerWidth, H = window.innerHeight;
+  if (W !== snow.w || H !== snow.h || !snow.shown) {
+    snow.w = c.width = W; snow.h = c.height = H; snow.shown = true;
+    snow.flakes = [];
+    var n = clamp(Math.round(W * H / 14000), 30, 90);
+    for (var i = 0; i < n; i++) { snow.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1.6 + Math.random() * 2.6, v: 18 + Math.random() * 26, ph: Math.random() * 6 }); }
+  }
+  var g = c.getContext('2d');
+  snow.t += dt;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#fff'; g.strokeStyle = 'rgba(110,150,190,.55)'; g.lineWidth = 1;
+  snow.flakes.forEach(function (f) {
+    f.y += f.v * dt;
+    if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; }
+    g.beginPath(); g.arc(f.x + Math.sin(snow.t * 0.8 + f.ph) * 14, f.y, f.r, 0, 7); g.fill(); g.stroke();
+  });
+  if (snow.x === null) {
+    snow.wait -= dt;
+    if (snow.wait > 0) { return; }
+    if (!snow.img) { snow.img = sleighImage(); }
+    snow.x = 0;
+  }
+  if (!snow.img.complete) { return; }
+  // Nine seconds from one side of the screen to the other.
+  snow.x += dt / 9;
+  var sw = clamp(W * 0.42, 190, 340), sh = sw / 3;
+  g.drawImage(snow.img, -sw + (W + sw) * snow.x, H * (0.2 - 0.07 * snow.x) + Math.sin(snow.t * 2) * 6, sw, sh);
+  if (snow.x >= 1) { snow.x = null; snow.wait = 30 + Math.random() * 25; }
 }
 function walkEdge(a, e, cb) {
   var pts = [[a.x, a.y]].concat(e.pts.slice(1).map(function (p) { return [p[0], p[1] + 8]; }));
@@ -3939,16 +4131,17 @@ function land(p, n) {
 function eligible(list, p, n) {
   var stg = stageKey(p.age);
   var out = list.filter(function (e) {
-    return stageMatch(e.s, stg) && (!e.rt || (e.rt === p.route && !!n.route)) && (!e.rg || e.rg === n.region) &&
+    return stageMatch(e.s, stg) && (!e.xm || XMAS) && (!e.rt || (e.rt === p.route && !!n.route)) && (!e.rg || e.rg === n.region) &&
       (!e.ln || e.ln === n.lk) && (!e.jb || e.jb === p.job) && (!e.need || has(p, e.need)) && (!e.not || !has(p, e.not));
   });
-  return out.length ? out : list.filter(function (e) { return stageMatch(e.s, stg) && !e.rt && !e.rg && !e.ln && !e.jb && !e.need; });
+  return out.length ? out : list.filter(function (e) { return stageMatch(e.s, stg) && !e.xm && !e.rt && !e.rg && !e.ln && !e.jb && !e.need; });
 }
 // Something nobody has had this game, if possible, and better still
 // something not seen in the last few games. The local and personal
 // ones (this lane, this place, your job, your dog) are more likely
 // than the general, and the next part of a story most likely of all.
 function evWeight(e) {
+  if (e.xm) { return 7; }
   if (e.k) { return 10; }
   if (e.ln) { return 8; }
   if (e.jb) { return 5; }
@@ -3993,6 +4186,7 @@ function landPay(p) {
   openCard({ p: p, icon: 'coin', title: payName(p), text: p.job ? 'And a little bonus for landing on it.' : 'Plus a bit extra for landing on it.', chips: [{ i: 'coin', t: '+£' + amt }].concat(rp.chips), ok: endTurn, sound: 'coin' });
 }
 function eventScene(ev) {
+  if (ev.xm) { return 'xmas'; }
   if (ev.ln && SCENEOF[ev.ln]) { return SCENEOF[ev.ln]; }
   if (/welly/i.test(ev.t)) { return 'welly'; }
   return null;
@@ -4780,6 +4974,7 @@ function endGame() {
 // --------------------------------------------------------------------
 function showTitle(mode) {
   phase = 'title';
+  setXmas();
   walker = null;
   closeCard(); Spin.hide(); clear($('hud'));
   $('mapbtn').classList.add('hide');
@@ -4887,7 +5082,7 @@ function openBuilder(idx, sex) {
     rows.push(function () {
       btns.forEach(function (bv) {
         bv[0].setAttribute('aria-pressed', (c.look[prop] || 'm') === bv[1] ? 'true' : 'false');
-        if (kind === 'style') { bv[0].innerHTML = headSVG(Object.assign({}, c.look, { style: bv[1] }), 'adult'); }
+        if (kind === 'style') { bv[0].innerHTML = headSVG(Object.assign({}, c.look, { style: bv[1] }), 'adult', null, true); }
         if (kind === 'sex') { bv[0].innerHTML = figSVG(Object.assign({}, c.look, { sex: bv[1] }), 'child', ''); }
       });
     });
@@ -4925,6 +5120,7 @@ function startGame() {
 function enterGame(fresh) {
   $('title').className = ''; clear($('title'));
   lastAct = performance.now();
+  setXmas();
   BOARD = buildBoard(Gm.seed, Gm.f);
   drawBoard(BOARD);
   buildAmbient();
@@ -4953,9 +5149,27 @@ function syncPanel() {
   ng.removeAttribute('data-sure');
   ng.textContent = 'End this game and start a new one';
   ng.style.display = live() ? 'block' : 'none';
+  [].forEach.call($('xmasSeg').children, function (b) {
+    b.setAttribute('aria-pressed', (prefs.xmas || 'auto') === b.getAttribute('data-x') ? 'true' : 'false');
+  });
 }
 function openParent() { syncPanel(); $('parent').className = 'open'; }
 $('swSound').addEventListener('click', function () { prefs.sound = !prefs.sound; store(PREFK, prefs); syncPanel(); });
+// Redraw whatever is on screen in the new dress.
+function redress() {
+  var was = XMAS;
+  setXmas();
+  if (was === XMAS) { return; }
+  if (BOARD && Gm && phase !== 'title') {
+    drawBoard(BOARD);
+    buildAmbient();
+    actors.forEach(function (a) { refreshArt(a, true); });
+    renderHUD();
+  } else if (phase === 'title') { showTitle(); }
+}
+[].forEach.call($('xmasSeg').children, function (b) {
+  b.addEventListener('click', function () { prefs.xmas = b.getAttribute('data-x'); store(PREFK, prefs); redress(); syncPanel(); });
+});
 $('newGame').addEventListener('click', function () {
   var ng = $('newGame');
   if (!ng.getAttribute('data-sure')) { ng.setAttribute('data-sure', '1'); ng.textContent = 'Tap again to end this game'; return; }
@@ -4976,6 +5190,7 @@ function frame(t) {
   lastT = t;
   tickClock(t);
   Spin.update(dt);
+  snowTick(dt);
   ambTick(t);
   syncPet();
   if (BOARD && Gm && phase !== 'title') {

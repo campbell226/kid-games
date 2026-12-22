@@ -189,7 +189,10 @@ All Walks of Life is the exception that is neither: a board game for 1 to
 each game (a face built from parts, and a name), not kept as profiles. It
 saves the one game in progress so it can be carried on another day, and
 remembers last game's cast to save rebuilding them. It does not need the
-`Players` block.
+`Players` block. From 15 to 31 December (the device's date) it dresses up
+for Christmas: snow, Santa, hats, antlers and extra cards (the `xm` events).
+The parent panel's Christmas row (Auto, On, Off) forces it either way.
+`XMAS` is the one flag; anything new that draws art should honour it.
 
 Applied so far to Chess Quest, Dictionary, Numberbots, Post a Letter,
 Post a Number, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to
