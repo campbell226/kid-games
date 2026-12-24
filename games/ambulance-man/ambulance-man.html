@@ -435,6 +435,7 @@ var AdultGate = (function () {
     no: function () { tone('sine', 392, 370, 0, 0.16, 0.2); tone('sine', 330, 311, 0.16, 0.22, 0.2); },
     door: function () { tone('sine', 170, 80, 0, 0.12, 0.3); hiss(500, 1, 0, 0.08, 0.2); },
     hop: function () { tone('sine', 320, 560, 0, 0.13, 0.2); },
+    sit: function () { tone('sine', 240, 150, 0, 0.14, 0.24); tone('triangle', 900, 1250, 0.1, 0.09, 0.07); },
     horn: function () { tone('triangle', 349, 349, 0, 0.13, 0.24); tone('triangle', 349, 349, 0.18, 0.22, 0.24); },
     fix: function () {
       tone('triangle', 260, 520, 0, 0.16, 0.2); tone('sine', 700, 350, 0.28, 0.16, 0.2);
@@ -450,6 +451,7 @@ var AdultGate = (function () {
       hic: function () { tone('sine', 420, 980, 0, 0.09, 0.26); },
       toe: function () { tone('triangle', 620, 330, 0, 0.34, 0.2); },
       bucket: function () { tone('triangle', 240, 210, 0, 0.2, 0.28); tone('sine', 710, 690, 0, 0.16, 0.1); },
+      leg: function () { tone('triangle', 330, 280, 0, 0.08, 0.26); tone('triangle', 330, 280, 0.16, 0.08, 0.26); },
       nose: function () { tone('sine', 300, 520, 0, 0.25, 0.14); hiss(1500, 0.7, 0.3, 0.26, 0.4); },
       whistle: function () { tone('sine', 1850, 2050, 0, 0.12, 0.13); tone('sine', 1950, 1700, 0.14, 0.2, 0.13); },
       nest: function () { [2300, 2700, 2500].forEach(function (f, i) { tone('sine', f, f * 1.2, i * 0.11, 0.07, 0.1); }); }
@@ -897,19 +899,42 @@ var AdultGate = (function () {
     g.restore();
   }
 
+  // The wheelchair, in two halves so that somebody can sit between them.
+  function chairBack() {
+    g.strokeStyle = '#5b6873'; g.lineWidth = 2.6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-12, -14); g.lineTo(-12, -38); g.moveTo(12, -14); g.lineTo(12, -38); g.stroke();
+    box(g, -15, -41, 6, 4.4, 2, '#22313f'); box(g, 9, -41, 6, 4.4, 2, '#22313f');
+    box(g, -13, -35, 26, 24, 4, '#2456a0'); box(g, -10.5, -32.5, 21, 16, 3, '#3a72c4');
+    box(g, -14, -15, 28, 6, 2.5, '#1d4685');
+  }
+  function chairFront(step, sat) {      // the bad leg sticks out past its footrest
+    g.strokeStyle = '#5b6873'; g.lineWidth = 2; g.beginPath(); g.moveTo(-7, -10); g.lineTo(-7, -2); if (!sat) { g.moveTo(7, -10); g.lineTo(7, -2); } g.stroke();
+    box(g, -11, -2.6, 9, 2.8, 1.2, '#22313f'); if (!sat) { box(g, 2, -2.6, 9, 2.8, 1.2, '#22313f'); }
+    [-17, 17].forEach(function (x) {
+      oval(g, x, -12, 5, 13.5, '#22313f'); oval(g, x, -12, 3.2, 11, '#cfd8de');
+      g.strokeStyle = '#7d8a94'; g.lineWidth = 1; g.beginPath();
+      for (var i = 0; i < 3; i++) { var a = step * 5 + i * Math.PI / 3; g.moveTo(x - Math.cos(a) * 3, -12 - Math.sin(a) * 10.5); g.lineTo(x + Math.cos(a) * 3, -12 + Math.sin(a) * 10.5); }
+      g.stroke(); disc(g, x, -12, 1.7, '#22313f');
+    });
+    box(g, -20, -22, 6, 3, 1.5, '#22313f'); box(g, 14, -22, 6, 3, 1.5, '#22313f');
+  }
+
   // People face us, feet at the origin, about 56 units tall.
   function drawPerson(p) {
     if (p.k <= 0.02) { return; }
-    var walk = p.walking && !reduced ? p.step : 0, limp = p.ail === 'toe' || p.ail === 'bucket';
+    var roll = p.walking && !reduced ? p.step : 0, walk = p.chair ? 0 : roll, limp = !p.chair && WHEELS.indexOf(p.ail) >= 0;
     var sw = Math.sin(walk * 9), up = Math.abs(sw) * (limp ? 5 : 2.5);
     var hic = p.ail === 'hic' && !reduced ? Math.max(0, Math.sin(clock * 5)) * 5 : 0;
     var shake = p.no && !reduced ? Math.sin(clock * 11) * 2.8 : 0, happy = !p.ail && !p.no;
     g.save(); g.translate(p.x, p.y); g.scale(p.k * (p.size || 1), p.k * (p.size || 1));
-    oval(g, 0, 1, 13, 4.5, 'rgba(20,40,20,.25)');
+    oval(g, 0, 1, p.chair || p.empty ? 21 : 13, 4.5, 'rgba(20,40,20,.25)');
+    if (p.empty) { chairBack(); chairFront(roll); g.restore(); return; }
+    if (p.chair) { chairBack(); g.translate(0, 6); }
     g.translate(0, -up - hic);
     if (limp && p.walking) { g.rotate(sw * 0.09); }
     g.lineCap = 'round'; g.lineJoin = 'round';
-    // legs
+    // legs: under the jumper when standing, out in front when sitting
+    function legs() {
     g.strokeStyle = p.legs; g.lineWidth = 6;
     g.beginPath(); g.moveTo(-4, -16); g.lineTo(-5 - sw * 1.5, -3 + Math.max(0, sw) * -3); g.moveTo(4, -16); g.lineTo(5 - sw * 1.5, -3 + Math.max(0, -sw) * -3); g.stroke();
     oval(g, -6 - sw * 1.5, -2 + Math.max(0, sw) * -3, 5, 3, '#3a2f2c');
@@ -919,7 +944,14 @@ var AdultGate = (function () {
     } else if (p.ail === 'bucket') {
       g.fillStyle = '#4fa3d8'; g.beginPath(); g.moveTo(-3, -16); g.lineTo(17, -16); g.lineTo(14, 2); g.lineTo(0, 2); g.closePath(); g.fill();
       oval(g, 7, -16, 10, 3, '#8fcbee'); g.strokeStyle = '#6d7a84'; g.lineWidth = 1.8; g.beginPath(); g.arc(7, -14, 11, 0.1, Math.PI - 0.1); g.stroke();
+    } else if (p.ail === 'leg') {
+      g.strokeStyle = '#cfd6db'; g.lineWidth = 12.5; g.beginPath(); g.moveTo(6, -14); g.lineTo(11, -4); g.stroke();
+      g.strokeStyle = '#fff'; g.lineWidth = 10.5; g.beginPath(); g.moveTo(6, -14); g.lineTo(11, -4); g.stroke();
+      [[9, 0.6, 1.9], [12, 0.2, 1.6], [14.6, -0.8, 1.4]].forEach(function (t) { disc(g, t[0], t[1], t[2], p.skin); });
+      disc(g, 6.2, -11, 1.5, '#e4572e'); disc(g, 9.6, -9.4, 1.3, '#3f88c5'); disc(g, 9.4, -5, 1.4, '#46a094');
     } else { oval(g, 6 - sw * 1.5, -2 + Math.max(0, -sw) * -3, 5, 3, '#3a2f2c'); }
+    }
+    if (!p.chair) { legs(); }
     // arms, one up if waving
     var wv = p.wave ? (reduced ? 0.4 : Math.sin(clock * 9) * 0.5) : 0;
     g.strokeStyle = p.shirt; g.lineWidth = 5.5;
@@ -929,6 +961,7 @@ var AdultGate = (function () {
     box(g, -11, -35, 22, 22, 7, p.shirt);
     if (p.medic) { box(g, -11, -24, 22, 4, 0, '#e9f25c'); box(g, -2.4, -33, 4.8, 1.8, 0, '#fff'); box(g, -0.9, -34.5, 1.8, 4.8, 0, '#fff'); }
     if (p.ail === 'whistle') { oval(g, 0, -21, 13, 9, p.shirt); }
+    if (p.chair) { g.save(); g.translate(0, -7); legs(); g.translate(0, 1); chairFront(roll, true); g.restore(); g.lineCap = 'round'; }
     // head
     g.translate(shake, 0);
     if (p.hair === 1) { oval(g, 0, -43, 15, 14, p.hcol); box(g, -14.5, -44, 29, 17, 6, p.hcol); }
@@ -972,7 +1005,7 @@ var AdultGate = (function () {
   }
 
   var SKINS = ['#f3c6a5', '#e0a77e', '#c68863', '#8d5a3c', '#f7d3b8'], HAIR = ['#3a2a20', '#6b4226', '#d9a441', '#b5522b', '#20191a', '#cfd3d6'];
-  var SHIRTS = ['#e4572e', '#3f88c5', '#f2b134', '#8e5bb5', '#e26d9c', '#46a094'], AILS = ['pan', 'spots', 'hic', 'toe', 'bucket', 'nose', 'whistle', 'nest'], ailBag = [];
+  var SHIRTS = ['#e4572e', '#3f88c5', '#f2b134', '#8e5bb5', '#e26d9c', '#46a094'], AILS = ['pan', 'spots', 'hic', 'toe', 'bucket', 'nose', 'whistle', 'nest', 'leg'], WHEELS = ['toe', 'bucket', 'leg'], ailBag = [];
   function someone(ail) {
     return { x: 0, y: 0, k: 0, want: 0, step: 0, skin: pick(SKINS), hcol: pick(HAIR), hair: ail === 'nest' ? 2 : ri(0, 3), shirt: pick(SHIRTS), legs: pick(['#3c4b66', '#5a4634', '#46505a']), ail: ail || null };
   }
@@ -1000,14 +1033,16 @@ var AdultGate = (function () {
     p.walking = false;
   }
   // from a front door to the back doors, round the ambulance, never over it
-  function* walkRound(p, speed) {
+  function route(p) {
     var q = pose(), c = Math.cos(q.ang), s = Math.sin(q.ang), dx = p.x - q.x, dy = p.y - q.y;
     var u = dx * c + dy * s, w = dy * c - dx * s, side = w < 0 ? -32 : 32;
     var at = function (a, b) { return { x: q.x + a * c - b * s, y: q.y + a * s + b * c }; }, stops = [];
-    if (u > -34) { if (Math.abs(w) < 32) { stops.push(at(Math.max(u, 40), side)); stops.push(at(-46, side)); } else { stops.push(at(-46, side)); } }
+    if (u > -34) { if (Math.abs(w) < 32) { stops.push(at(Math.max(u, 40), side)); } stops.push(at(-46, side)); }
     stops.push(at(-42, 0));
-    for (var i = 0; i < stops.length; i++) { yield* walkTo(p, stops[i].x, stops[i].y, speed); }
+    return stops;
   }
+  var marks = [];             // places still to be walked to, so a rotation can swap them too
+  function* walkAll(p, stops, speed) { for (var i = 0; i < stops.length; i++) { yield* walkTo(p, stops[i].x, stops[i].y, speed); } }
   function* together(list) {
     var dt = 0;
     list.forEach(function (q) { q.next(); });
@@ -1065,17 +1100,38 @@ var AdultGate = (function () {
     cam.on = function () { return { x: h.x + h.dx * 72, y: h.y + h.dy * 72 }; };
     yield* wait(0.5);
     SFX.door(); yield* tween(0.3, function (t) { A.doors = t; });
-    // the ambulance man hops out of the back
+    // the ambulance man hops out of the back, with the wheelchair if it's a leg
+    patient = patientNow(); patient.size = 0.85;
+    var wheels = WHEELS.indexOf(patient.ail) >= 0, chair = null, way;
     p = rear(36); medic.x = p.x; medic.y = p.y; medic.want = 1; medic.size = 0.85; actors.push(medic); SFX.hop();
-    i = rear(66); yield* walkTo(medic, i.x, i.y, 60);
+    i = rear(66);
+    if (wheels) {
+      chair = { empty: true, x: p.x, y: p.y, k: 0, want: 1, step: 0, size: 0.85 };
+      actors.push(chair); medic.push = chair;
+    }
+    yield* walkTo(chair || medic, i.x, i.y, 60);
     medic.wave = true;
     // and out comes the patient
-    patient = patientNow(); patient.size = 0.85; patient.x = h.x + h.dx * 44; patient.y = h.y + h.dy * 44 + 4; patient.want = 1; actors.push(patient);
+    patient.x = h.x + h.dx * 44; patient.y = h.y + h.dy * 44 + 4; patient.want = 1; actors.push(patient);
     h.bump = 0.6; SFX.ail[patient.ail](); yield* wait(1.3);
     SFX.ail[patient.ail]();
-    yield* walkRound(patient, 34); yield* wait(0.2);
-    medic.wave = false; SFX.hop(); patient.want = 0; yield* wait(0.3);
-    i = rear(38); yield* walkTo(medic, i.x, i.y + 6, 60); medic.want = 0; yield* wait(0.25);
+    way = marks = route(patient);
+    if (wheels) {
+      // wheel it up to them, they hop in, and he pushes them back
+      medic.wave = false;
+      yield* walkAll(chair, way.slice(0, -1).reverse(), 60);
+      p = Math.hypot(chair.x - patient.x, chair.y - patient.y) || 1; p = Math.min(1, 20 / p);
+      yield* walkTo(chair, lerp(patient.x, chair.x, p), lerp(patient.y, chair.y, p), 60);
+      yield* walkTo(patient, chair.x, chair.y, 30);
+      patient.chair = true; medic.push = patient; SFX.sit();
+      actors = actors.filter(function (q) { return q !== chair; }); yield* wait(0.5);
+      yield* walkAll(patient, way, 42); yield* wait(0.2);
+      SFX.hop(); patient.want = medic.want = 0; yield* wait(0.35); medic.push = null;
+    } else {
+      yield* walkAll(patient, way, 34); yield* wait(0.2);
+      medic.wave = false; SFX.hop(); patient.want = 0; yield* wait(0.3);
+      i = rear(38); yield* walkTo(medic, i.x, i.y + 6, 60); medic.want = 0; yield* wait(0.25);
+    }
     actors = [];
     yield* tween(0.25, function (t) { A.doors = 1 - t; }); A.doors = 0; SFX.door();
     cam.on = null; yield* wait(0.45);
@@ -1089,16 +1145,21 @@ var AdultGate = (function () {
     yield* wait(0.5); SFX.door(); yield* tween(0.3, function (t) { A.doors = t; });
     var side = function (d, o) { return { x: S.hp.x + S.hd.x * d - S.hd.y * o, y: S.hp.y + S.hd.y * d + S.hd.x * o }; };
     var door = side(56, 0), front = side(74, 0), stand = side(78, 34);
+    marks = [door, front, stand];
     i = rear(40); patient.x = medic.x = i.x; patient.y = medic.y = i.y; patient.want = 1; actors = [medic, patient]; SFX.hop();
+    if (wheels) { medic.push = patient; medic.want = 1; }
     yield* wait(0.5);
-    yield* together([
+    if (wheels) {
+      yield* walkTo(patient, door.x, door.y, 34); patient.want = 0; medic.push = null;
+      yield* walkTo(medic, stand.x, stand.y, 40);
+    } else { yield* together([
       (function* () { yield; yield* walkTo(patient, door.x, door.y, 26); patient.want = 0; })(),
       (function* () { yield; yield* wait(0.7); medic.want = 1; yield* walkTo(medic, stand.x, stand.y, 40); })()
-    ]);
+    ]); }
     yield* tween(0.25, function (t) { A.doors = 1 - t; }); A.doors = 0;
     hospBump = 1; SFX.fix(); yield* wait(0.6); hospBump = 0.8; yield* wait(0.7);
     // mended
-    patient.ail = null; patient.want = 1; hospBump = 0.6; SFX.hooray(); medic.wave = true;
+    patient.ail = null; patient.chair = false; patient.want = 1; hospBump = 0.6; SFX.hooray(); medic.wave = true;
     yield* walkTo(patient, front.x, front.y, 40);
     patient.wave = true; confetti(front.x, front.y - 40);
     yield* wait(2.1);
@@ -1122,7 +1183,7 @@ var AdultGate = (function () {
     // a cramped, squarish screen may not fit ten houses: make room
     do { S = makeStreet(level(), q.na++, q.nb); } while (!S);
     A.s = 34; A.dir = 1; A.turn = 0; A.doors = 0; A.siren = 0;
-    actors = []; bits = []; aside = null; resident = null; patient = null; medic.k = medic.want = 0; medic.wave = medic.walking = false;
+    actors = []; bits = []; aside = null; resident = null; patient = null; medic.k = medic.want = 0; medic.wave = medic.walking = false; medic.push = null;
     cam.on = null; cam.k = 0; hospBump = 0;
     build();
     drawIntro(); load(VOX.intro, 'intro-' + nextIntro); load(VOX.call, String(S.target)); load(VOX.house, String(S.target));
@@ -1141,6 +1202,7 @@ var AdultGate = (function () {
     if (m && m.next(go).done && main === m) { main = null; }
     if (aside && aside.next(dt).done) { aside = null; }
     actors.forEach(function (p) { ease1(p, go); });
+    if (medic.push) { var ch = medic.push; medic.x = ch.x; medic.y = ch.y - 11; medic.walking = ch.walking; medic.step = ch.step; }
     if (resident) { ease1(resident, dt); resident.x = resident.home.x + resident.home.dx * 58; resident.y = resident.home.y + resident.home.dy * 58 + 14; }
     S.houses.forEach(function (h) { h.bump = Math.max(0, h.bump - dt * 1.8); });
     hospBump = Math.max(0, hospBump - dt * 1.6);
@@ -1232,7 +1294,7 @@ var AdultGate = (function () {
     var flipped = measure();
     if (!S) { return; }
     if (flipped) {
-      actors.concat(bits).forEach(function (p) { var t = p.x; p.x = p.y; p.y = t; t = p.tx; p.tx = p.ty; p.ty = t; });
+      actors.concat(bits, marks).forEach(function (p) { var t = p.x; p.x = p.y; p.y = t; t = p.tx; p.tx = p.ty; p.ty = t; });
     }
     build();
   }
