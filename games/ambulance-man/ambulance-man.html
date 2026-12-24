@@ -1133,18 +1133,20 @@ var AdultGate = (function () {
   // Frame
   // ------------------------------------------------------------------
   function ease1(o, dt) { o.k += clamp(o.want - o.k, -dt * 5, dt * 5); }
+  var PACE = 1.33;            // how briskly the driving and walking scenes play
   function update(dt) {
+    var go = phase === 'drive' || phase === 'scene' ? dt * PACE : dt;
     clock += dt;
     var m = main;                       // finishing a round starts the next one
-    if (m && m.next(dt).done && main === m) { main = null; }
+    if (m && m.next(go).done && main === m) { main = null; }
     if (aside && aside.next(dt).done) { aside = null; }
-    actors.forEach(function (p) { ease1(p, dt); });
+    actors.forEach(function (p) { ease1(p, go); });
     if (resident) { ease1(resident, dt); resident.x = resident.home.x + resident.home.dx * 58; resident.y = resident.home.y + resident.home.dy * 58 + 14; }
     S.houses.forEach(function (h) { h.bump = Math.max(0, h.bump - dt * 1.8); });
     hospBump = Math.max(0, hospBump - dt * 1.6);
     A.siren = Math.max(0, A.siren - dt); A.hop = Math.max(0, A.hop - dt * 3);
-    iris.r += clamp(iris.want - iris.r, -dt * 1.6, dt * 1.6);
-    if (reduced) { cam.k = cam.on ? 1 : 0; } else { cam.k += clamp((cam.on ? 1 : 0) - cam.k, -dt * 2, dt * 2); }
+    iris.r += clamp(iris.want - iris.r, -go * 1.6, go * 1.6);
+    if (reduced) { cam.k = cam.on ? 1 : 0; } else { cam.k += clamp((cam.on ? 1 : 0) - cam.k, -go * 2, go * 2); }
     if ($('hud').classList.contains('away') !== !!cam.on) { $('hud').classList.toggle('away', !!cam.on); }
     if (cam.on) { var q = cam.on(); cam.x = q.x; cam.y = q.y; }
     bits = bits.filter(function (b) { b.t -= dt; b.vy += 110 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += dt * 5; return b.t > 0; });
