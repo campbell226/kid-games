@@ -160,8 +160,12 @@ fight one for one and fall over, so whoever is left standing is the
 difference. A wrong tap is never marked wrong: the battle simply plays and no
 banner is hung. The sides are never equal, and which side wins, and in whose
 colours, is random, so the heraldry gives nothing away. Ten levels
-(`LEVELS`) move by themselves; guessing is right half the time, so going up
-takes five in a row or seven in eight. The peek button lays a sum out as rows
+(`LEVELS`) move by themselves: a right call adds one to a score and a wrong
+one takes one and a half, with a level every two points, so 18 right in a row
+reaches the top and guessing goes nowhere. (The first version crept, and she
+played two dozen battles without feeling it get harder.) After level 1 the two
+sums never share a table, unless the parent panel leaves only one. Before the
+cheering, each side's whole sum and answer is shown. The peek button lays a sum out as rows
 of shields that can be touched to count. Each pair of knights has its own
 patch of grass, worked out in `layout()`, so nobody walks over the fallen.
 Six real armies (`ARMIES`) plus one the child designs, stored as
