@@ -1,0 +1,1306 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#7fbf62">
+<title>Ambulance Man</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #7fbf62;
+    overflow: hidden;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+
+  /* The dispatcher's radio: beside the map in landscape, above it in
+     portrait. The number only appears as a hint. */
+  #hud {
+    position: fixed; z-index: 10; display: flex; align-items: center; justify-content: center; gap: 8px;
+    pointer-events: none; transition: opacity .3s;
+  }
+  #hud.away { opacity: 0; }
+  #hud.away #radio { pointer-events: none; }
+  body.land #hud { top: 64px; bottom: 56px; right: max(6px, env(safe-area-inset-right)); width: 112px; flex-direction: column; }
+  body.port #hud { top: max(4px, env(safe-area-inset-top)); left: 60px; right: 68px; height: 112px; }
+  #hud[hidden] { display: none; }
+  #radio { pointer-events: auto; border: 0; background: none; padding: 0; width: 104px; height: 112px; flex: 0 0 auto; cursor: pointer; }
+  #radio svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #radio .wav { opacity: 0; }
+  #radio.talk .wav { opacity: 1; }
+  #radio .open { display: none; }
+  #radio.talk .open { display: inline; animation: yap .26s steps(2, jump-none) infinite; transform-origin: 50px 74px; }
+  #radio.talk .shut { display: none; }
+  @keyframes yap { from { transform: scaleY(1); } to { transform: scaleY(.35); } }
+  #need {
+    min-width: 88px; height: 76px; padding: 0 8px; border-radius: 18px; background: #fffdf4; color: #1d2b3a;
+    border: 5px solid #1f5fae; font-weight: 800; font-size: 50px; line-height: 66px; text-align: center;
+  }
+  #need[hidden] { display: none; }
+
+  body.land #fs { right: max(39px, env(safe-area-inset-right)); bottom: 6px; }
+  body.port #fs { left: 8px; top: max(8px, env(safe-area-inset-top)); }
+
+  #title {
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4vmin; background: rgba(16, 44, 74, .5); border: 0; width: 100%; padding: 0; color: #fff; font: inherit; cursor: pointer;
+  }
+  #title[hidden] { display: none; }
+  #title b { font-size: clamp(34px, 10vmin, 84px); font-weight: 800; text-shadow: 0 4px 0 rgba(0, 0, 0, .28); }
+  #title svg { width: 34vmin; height: 34vmin; }
+  #title .go { animation: go 1.6s ease-in-out infinite; transform-origin: 50px 50px; }
+  @keyframes go { 50% { transform: scale(1.07); } }
+
+  #parent {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 50;
+    background: rgba(12, 24, 40, 0.55); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px;
+  }
+  #parent.open { display: flex; }
+  #panel {
+    background: #fdfaf3; color: #22303f; border-radius: 18px; padding: 20px 22px 22px;
+    width: min(440px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  }
+  #panel h2 { margin: 0 0 4px; font-size: 19px; }
+  #panel p { margin: 0 0 16px; font-size: 13.5px; color: #55636f; }
+  #panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+  .row { margin-bottom: 18px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .seg button {
+    flex: 1 1 28%; min-height: 46px; border: 2px solid #cfd8e0; background: #fff; color: #22303f;
+    border-radius: 11px; font: inherit; font-size: 15px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { border-color: #1f7a4d; background: #e6f5ec; font-weight: 600; }
+  .seg button[aria-pressed="true"]::before { content: "\2713\00a0"; }
+  .tg {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 0 4px; border: 0;
+    background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  }
+  .tg .lb { flex: 1; }
+  .tgs { position: relative; width: 56px; height: 30px; border-radius: 15px; background: #a9b4bd; flex: 0 0 auto; }
+  .tgs i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .tg[aria-checked="true"] .tgs { background: #2f9a5b; }
+  .tg[aria-checked="true"] .tgs i { left: 29px; }
+  .tg .tw { width: 28px; font-weight: 600; }
+  .wide { display: block; width: 100%; min-height: 46px; border-radius: 11px; font: inherit; font-size: 15px; cursor: pointer; }
+  #again { border: 2px solid #cfd8e0; background: #fff; color: #22303f; margin-bottom: 10px; }
+  #again.sure { border-color: #c8102e; color: #c8102e; font-weight: 600; }
+  #close { border: 0; background: #1f7a4d; color: #fff; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #title .go, #radio.talk .open { animation: none; }
+    .tgs i { transition: none; }
+  }
+</style>
+</head>
+<body class="land">
+<script>
+// Full screen on the first touch, and a way back if it is off.
+//
+// A browser will not do this by itself: the request has to come out of a
+// gesture the browser counts as user activation, and that list is fussier
+// than it looks. pointerdown only counts when the pointer is a mouse - on
+// a touchscreen it grants nothing at all, which is why listening for it
+// worked on a laptop and did nothing whatever on a tablet. For a finger it
+// is pointerup and touchend that count.
+//
+// Once full screen is on, the automatic asking stops, so leaving it stays
+// left. But leaving it used to mean reloading to get it back, so there is
+// now a small button at the top of the screen that is only there while
+// full screen is off, and takes itself away the moment it is on.
+//
+// An iPhone ignores the lot, because Safari there gives full screen to
+// video and nothing else, so no button is offered. That is what the home
+// screen tags above are for.
+(function () {
+  var el = document.documentElement;
+  var go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!go) { return; }
+  var EVENTS = ['pointerup', 'touchend', 'click', 'mousedown'];
+  var asking = false, done = false, btn = null, i;
+
+  function isFull() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function request() {
+    if (asking || isFull()) { return; }
+    asking = true;
+    try {
+      var p = go.call(el);
+      if (p && p.then) { p.then(function () { asking = false; }, function () { asking = false; }); }
+      else { setTimeout(function () { asking = false; }, 500); }
+    } catch (e) { asking = false; }
+  }
+
+  function stopAuto() {
+    done = true;
+    for (var k = 0; k < EVENTS.length; k++) {
+      document.removeEventListener(EVENTS[k], autoTry, true);
+    }
+  }
+
+  function autoTry() {
+    if (done) { return; }
+    if (isFull()) { stopAuto(); sync(); return; }
+    request();
+  }
+
+  function sync() {
+    var want = !isFull();
+    if (want && !btn && document.body) {
+      btn = document.createElement('button');
+      btn.id = 'fs'; btn.setAttribute('aria-label', 'Full screen');
+      btn.style.cssText = 'position:fixed;'
+        + 'z-index:30;width:46px;height:46px;padding:0;line-height:0;border:0;'
+        + 'border-radius:14px;background:rgba(255,255,255,0.68);cursor:pointer;'
+        + 'box-shadow:0 1px 5px rgba(0,0,0,0.22);-webkit-tap-highlight-color:transparent;';
+      btn.innerHTML = '<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">'
+        + '<g fill="none" stroke="#40563a" stroke-width="3.4" stroke-linecap="round"'
+        + ' stroke-linejoin="round">'
+        + '<path d="M19 14 H14 V19 M27 14 H32 V19 M19 32 H14 V27 M27 32 H32 V27"/>'
+        + '</g></svg>';
+      btn.addEventListener('click', function (e) { e.stopPropagation(); request(); });
+      document.body.appendChild(btn);
+    }
+    if (btn) { btn.style.display = want ? 'block' : 'none'; }
+  }
+
+  document.addEventListener('fullscreenchange', function () {
+    if (isFull()) { stopAuto(); }
+    sync();
+  });
+  document.addEventListener('webkitfullscreenchange', function () {
+    if (isFull()) { stopAuto(); }
+    sync();
+  });
+  for (i = 0; i < EVENTS.length; i++) {
+    document.addEventListener(EVENTS[i], autoTry, true);
+  }
+  sync();
+})();
+</script>
+
+<canvas id="c" aria-label="Ambulance Man"></canvas>
+
+<div id="hud" hidden>
+  <button type="button" id="radio" aria-label="Hear the number again">
+    <svg viewBox="0 0 100 108" aria-hidden="true">
+      <path d="M78 26 V4" stroke="#22313f" stroke-width="7" stroke-linecap="round"/>
+      <rect x="8" y="16" width="84" height="90" rx="17" fill="#22313f"/>
+      <rect x="15" y="23" width="70" height="67" rx="11" fill="#bfe6f5"/>
+      <path d="M23 90 Q26 80 42 79 H58 Q74 80 77 90 Z" fill="#1f7a4d"/>
+      <path d="M28 60 Q22 32 50 31 Q78 32 72 60 Q76 76 66 76 H34 Q24 76 28 60 Z" fill="#6b3a22"/>
+      <rect x="44" y="70" width="12" height="13" rx="5" fill="#e2a981"/>
+      <ellipse cx="50" cy="58" rx="19" ry="20" fill="#f0bd97"/>
+      <path d="M31 54 Q36 38 52 40 Q66 41 69 54 Q58 50 53 44 Q45 53 31 54 Z" fill="#6b3a22"/>
+      <circle cx="43" cy="58" r="2.8" fill="#2b2320"/><circle cx="57" cy="58" r="2.8" fill="#2b2320"/>
+      <path class="shut" d="M43 68 Q50 74 57 68" fill="none" stroke="#8b3b33" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse class="open" cx="50" cy="69" rx="5.5" ry="4.6" fill="#8b3b33"/>
+      <path d="M29 58 Q27 31 50 30 Q73 31 71 58" fill="none" stroke="#33424f" stroke-width="4"/>
+      <rect x="25" y="52" width="9" height="15" rx="4.5" fill="#f4b400"/><rect x="66" y="52" width="9" height="15" rx="4.5" fill="#f4b400"/>
+      <path d="M30 66 Q31 77 42 74" fill="none" stroke="#33424f" stroke-width="2.6"/><circle cx="43" cy="73.5" r="2.8" fill="#33424f"/>
+      <g fill="#5c7080"><circle cx="38" cy="98" r="2.4"/><circle cx="46" cy="98" r="2.4"/><circle cx="54" cy="98" r="2.4"/><circle cx="62" cy="98" r="2.4"/></g>
+      <g class="wav" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round">
+        <path d="M66 0 Q60 5 66 11"/><path d="M58 -4 Q48 5 58 15"/><path d="M90 0 Q96 5 90 11"/>
+      </g>
+    </svg>
+  </button>
+  <div id="need" hidden></div>
+</div>
+
+<button type="button" id="title" aria-label="Play">
+  <b>Ambulance Man</b>
+  <svg viewBox="0 0 100 100" aria-hidden="true"><g class="go"><circle cx="50" cy="50" r="45" fill="#2f9a5b" stroke="#fff" stroke-width="6"/><path d="M39 28 L73 50 L39 72 Z" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/></g></svg>
+</button>
+
+<script>
+// Adult gate. The same block sits in every game that has parent controls.
+// A gear in the top-right flashes three times at launch so a grown-up knows
+// it is there, then is invisible. Hold it for 1.5 s and it asks one
+// random question with a number pad. Right opens the controls; wrong
+// closes quietly. It is a speed bump for a button-bashing child, not security.
+// Use: var gearBtn = AdultGate.attach(openParent);
+var AdultGate = (function () {
+  'use strict';
+  var QS = [
+    ['What is 2 to the power 3?', 8],
+    ['What is the first digit of pi?', 3],
+    ['What are the first two digits of pi after the point?', 14],
+    ['How many days are there in a leap year?', 366],
+    ['What is 7 × 8?', 56],
+    ['What is the square root of 144?', 12],
+    ['How many players are on the pitch for one football team?', 11],
+    ['At what temperature in °C does water boil?', 100],
+    ['How many minutes are there in a day?', 1440],
+    ['What is the atomic number of carbon?', 6],
+    ['What is 15% of 200?', 30],
+    ['How many degrees do the angles of a triangle add up to?', 180]
+  ];
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function css(n, s) { n.style.cssText = s; return n; }
+
+  function attach(open) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Parent controls');
+    btn.innerHTML = '<svg viewBox="0 0 40 40" width="100%" height="100%"><path fill="#fff" fill-rule="evenodd" d="M17.5 7.2L18.1 2.6L21.9 2.6L22.5 7.2L27.2 9.2L30.9 6.3L33.7 9.1L30.8 12.8L32.8 17.5L37.4 18.1L37.4 21.9L32.8 22.5L30.8 27.2L33.7 30.9L30.9 33.7L27.2 30.8L22.5 32.8L21.9 37.4L18.1 37.4L17.5 32.8L12.8 30.8L9.1 33.7L6.3 30.9L9.2 27.2L7.2 22.5L2.6 21.9L2.6 18.1L7.2 17.5L9.2 12.8L6.3 9.1L9.1 6.3L12.8 9.2ZM20 13.6a6.4 6.4 0 1 0 0.01 0Z"/></svg>';
+    css(btn, 'position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));' +
+      'width:56px;height:56px;padding:12px;border:0;border-radius:50%;background:rgba(0,0,0,0.35);' +
+      'opacity:0;z-index:40;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;');
+    document.body.appendChild(btn);
+
+    // Three flashes, then gone. Reduced motion: held steady, then a fade.
+    if (btn.animate) {
+      btn.animate(RM
+        ? [{ opacity: 0.8 }, { opacity: 0.8, offset: 0.8 }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity: 0.8, offset: 0.08 }, { opacity: 0, offset: 0.16 },
+           { opacity: 0.8, offset: 0.32 }, { opacity: 0, offset: 0.4 },
+           { opacity: 0.8, offset: 0.56 }, { opacity: 0 }],
+        { duration: RM ? 3000 : 2400, delay: 700, fill: 'none' });
+    }
+
+    var t = 0;
+    function stop() { clearTimeout(t); }
+    btn.addEventListener('pointerdown', function () { stop(); t = setTimeout(ask, 1500); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (e) { btn.addEventListener(e, stop); });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    function ask() {
+      var q = QS[Math.floor(Math.random() * QS.length)], typed = '';
+      var wrap = css(document.createElement('div'),
+        'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(12,24,40,0.6);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
+      var box = css(document.createElement('div'),
+        'background:#fdfaf3;color:#22303f;border-radius:18px;padding:18px;width:min(320px,92vw);' +
+        'box-shadow:0 18px 50px rgba(0,0,0,0.35);text-align:center;');
+      var qt = css(document.createElement('div'), 'font-size:16px;margin-bottom:10px;min-height:46px;');
+      qt.textContent = q[0];
+      var shown = css(document.createElement('div'),
+        'font-size:30px;font-weight:700;height:46px;line-height:46px;border-radius:10px;background:#fff;border:2px solid #cfd8e0;margin-bottom:10px;');
+      var pad = css(document.createElement('div'), 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;');
+      box.appendChild(qt); box.appendChild(shown); box.appendChild(pad);
+      wrap.appendChild(box);
+      function close() { if (wrap.parentNode) { wrap.parentNode.removeChild(wrap); } document.removeEventListener('keydown', key); }
+      function submit() { var ok = typed !== '' && +typed === q[1]; close(); if (ok) { open(); } }
+      function press(k) {
+        if (k === 'ok') { submit(); return; }
+        if (k === 'del') { typed = typed.slice(0, -1); }
+        else if (typed.length < 5) { typed += k; }
+        shown.textContent = typed;
+      }
+      function key(e) {
+        if (e.key === 'Escape') { close(); }
+        else if (e.key === 'Enter') { submit(); }
+        else if (e.key === 'Backspace') { press('del'); }
+        else if (/^[0-9]$/.test(e.key)) { press(e.key); }
+      }
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].forEach(function (k) {
+        var b = css(document.createElement('button'),
+          'min-height:52px;border:2px solid #cfd8e0;border-radius:11px;background:' + (k === 'ok' ? '#c8102e' : '#fff') +
+          ';color:' + (k === 'ok' ? '#fff' : '#22303f') + ';font:inherit;font-size:22px;font-weight:600;cursor:pointer;');
+        b.type = 'button';
+        b.textContent = k === 'del' ? '⌫' : (k === 'ok' ? '✓' : k);
+        b.addEventListener('click', function () { press(k); });
+        pad.appendChild(b);
+      });
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
+      document.addEventListener('keydown', key);
+      document.body.appendChild(wrap);
+    }
+    return btn;
+  }
+  return { attach: attach };
+})();
+</script>
+
+<div id="parent" role="dialog" aria-modal="true" aria-label="Parent controls">
+  <div id="panel">
+    <h2>Parent controls</h2>
+    <p>Reached by holding the top-right corner and answering a grown-up question.</p>
+    <div class="row">
+      <h3>Numbers</h3>
+      <div class="seg" id="segLevel">
+        <button type="button" data-l="0">Auto</button>
+        <button type="button" data-l="1">1 to 5</button>
+        <button type="button" data-l="2">1 to 10</button>
+        <button type="button" data-l="3">1 to 20</button>
+        <button type="button" data-l="4">1 to 50</button>
+        <button type="button" data-l="5">1 to 100</button>
+      </div>
+      <p id="lvNote"></p>
+    </div>
+    <div class="row">
+      <button type="button" class="tg" id="swTts" role="switch"><span class="lb">Device voice for 21 to 100</span><span class="tgs"><i></i></span><span class="tw"></span></button>
+      <p>1 to 20 are recordings. With this off, bigger numbers chime and show on the radio.</p>
+      <button type="button" class="tg" id="swSiren" role="switch"><span class="lb">Siren sound</span><span class="tgs"><i></i></span><span class="tw"></span></button>
+    </div>
+    <button type="button" id="again" class="wide">Start again from 1 to 5</button>
+    <button type="button" id="close" class="wide">Back to the game</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('c'), g = cv.getContext('2d');
+  var TAU = Math.PI * 2;
+  var rq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reduced = !!(rq && rq.matches);
+  if (rq && rq.addEventListener) { rq.addEventListener('change', function (e) { reduced = e.matches; }); }
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function ease(t) { return t * t * (3 - 2 * t); }
+  function ri(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = ri(0, i), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  // ------------------------------------------------------------------
+  // What is remembered: the level, and the parent's settings.
+  // ------------------------------------------------------------------
+  var KEY = 'ambulance-man';
+  var CFG = { lvl: 1, good: 0, stuck: 0, fix: 0, tts: true, siren: true };
+  try {
+    var old = JSON.parse(localStorage.getItem(KEY) || '{}');
+    ['lvl', 'good', 'stuck', 'fix'].forEach(function (k) { if (typeof old[k] === 'number') { CFG[k] = old[k]; } });
+    ['tts', 'siren'].forEach(function (k) { if (typeof old[k] === 'boolean') { CFG[k] = old[k]; } });
+    CFG.lvl = clamp(Math.round(CFG.lvl), 1, 5); CFG.fix = clamp(Math.round(CFG.fix), 0, 5);
+  } catch (e) { /* a fresh start */ }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) { /* private window */ } }
+  function level() { return CFG.fix || CFG.lvl; }
+
+  var LEVELS = [null,
+    { max: 5, houses: 3, len: 9, spurs: 0 },
+    { max: 10, houses: 5, len: 13, spurs: 0 },
+    { max: 20, houses: 6, len: 17, spurs: 1 },
+    { max: 50, houses: 8, len: 99, spurs: 2 },
+    { max: 100, houses: 10, len: 99, spurs: 3 }
+  ];
+
+  // ------------------------------------------------------------------
+  // Sound. Effects are all synthesised.
+  // ------------------------------------------------------------------
+  var AC = null, master = null, nbuf = null, engine = null, sirenNode = null;
+  function initAudio() {
+    if (AC) { if (AC.state !== 'running') { try { AC.resume(); } catch (e) { /* later */ } } return; }
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) { return; }
+    AC = new Ctx();
+    var comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.2;
+    master = AC.createGain(); master.gain.value = 0.5;
+    master.connect(comp); comp.connect(AC.destination);
+    nbuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    var d = nbuf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; }
+    if (AC.state !== 'running') { AC.resume(); }
+  }
+  function env(at, dur, vol) {
+    var n = AC.createGain();
+    n.gain.setValueAtTime(0.0001, at);
+    n.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+    n.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    n.connect(master);
+    return n;
+  }
+  function tone(type, f0, f1, delay, dur, vol) {
+    if (!AC) { return; }
+    var t = AC.currentTime + delay, o = AC.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) { o.frequency.exponentialRampToValueAtTime(f1, t + dur); }
+    o.connect(env(t, dur, vol)); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function hiss(freq, q, delay, dur, vol) {
+    if (!AC) { return; }
+    var t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter();
+    s.buffer = nbuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    s.connect(f); f.connect(env(t, dur, vol)); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  }
+  var SFX = {
+    radio: function () { hiss(1900, 1.2, 0, 0.16, 0.3); hiss(1300, 2, 0.17, 0.1, 0.22); tone('square', 1150, 1150, 0.3, 0.09, 0.05); },
+    yes: function () { tone('triangle', 523, 523, 0, 0.16, 0.26); tone('triangle', 784, 784, 0.11, 0.26, 0.26); },
+    no: function () { tone('sine', 392, 370, 0, 0.16, 0.2); tone('sine', 330, 311, 0.16, 0.22, 0.2); },
+    door: function () { tone('sine', 170, 80, 0, 0.12, 0.3); hiss(500, 1, 0, 0.08, 0.2); },
+    hop: function () { tone('sine', 320, 560, 0, 0.13, 0.2); },
+    horn: function () { tone('triangle', 349, 349, 0, 0.13, 0.24); tone('triangle', 349, 349, 0.18, 0.22, 0.24); },
+    fix: function () {
+      tone('triangle', 260, 520, 0, 0.16, 0.2); tone('sine', 700, 350, 0.28, 0.16, 0.2);
+      tone('triangle', 330, 660, 0.55, 0.16, 0.2); hiss(2500, 2, 0.8, 0.2, 0.12); tone('sine', 880, 1760, 0.95, 0.3, 0.16);
+    },
+    hooray: function () {
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone('triangle', f, f, i * 0.1, 0.36, 0.24); });
+      tone('sine', 1318.5, 1318.5, 0.42, 0.5, 0.14);
+    },
+    ail: {
+      pan: function () { tone('triangle', 910, 890, 0, 0.5, 0.18); tone('sine', 2230, 2200, 0, 0.35, 0.09); },
+      spots: function () { [600, 760, 680].forEach(function (f, i) { tone('sine', f, f * 1.4, i * 0.1, 0.07, 0.18); }); },
+      hic: function () { tone('sine', 420, 980, 0, 0.09, 0.26); },
+      toe: function () { tone('triangle', 620, 330, 0, 0.34, 0.2); },
+      bucket: function () { tone('triangle', 240, 210, 0, 0.2, 0.28); tone('sine', 710, 690, 0, 0.16, 0.1); },
+      nose: function () { tone('sine', 300, 520, 0, 0.25, 0.14); hiss(1500, 0.7, 0.3, 0.26, 0.4); },
+      whistle: function () { tone('sine', 1850, 2050, 0, 0.12, 0.13); tone('sine', 1950, 1700, 0.14, 0.2, 0.13); },
+      nest: function () { [2300, 2700, 2500].forEach(function (f, i) { tone('sine', f, f * 1.2, i * 0.11, 0.07, 0.1); }); }
+    }
+  };
+  function chime(n) {
+    // tens as a low note, units as a high one, so numbers stay tellable apart
+    if (n >= 10) { tone('triangle', 196 * Math.pow(2, Math.floor(n / 10) / 12), 196 * Math.pow(2, Math.floor(n / 10) / 12), 0, 0.3, 0.26); }
+    var f = 392 * Math.pow(2, (n % 10) / 12);
+    tone('triangle', f, f, n >= 10 ? 0.24 : 0, 0.34, 0.26);
+  }
+  function engineOn() {
+    if (!AC || engine) { return; }
+    var o = AC.createOscillator(), f = AC.createBiquadFilter(), v = AC.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 260;
+    v.gain.setValueAtTime(0.0001, AC.currentTime); v.gain.linearRampToValueAtTime(0.13, AC.currentTime + 0.3);
+    o.connect(f); f.connect(v); v.connect(master); o.start();
+    engine = { o: o, v: v };
+  }
+  function engineRev(k) { if (engine) { engine.o.frequency.setTargetAtTime(52 + 46 * k, AC.currentTime, 0.12); } }
+  function engineOff() {
+    if (!engine) { return; }
+    var e = engine; engine = null;
+    e.v.gain.cancelScheduledValues(AC.currentTime); e.v.gain.setTargetAtTime(0, AC.currentTime, 0.1); e.o.stop(AC.currentTime + 0.7);
+  }
+  var SIREN = 2.4;
+  function siren() {
+    if (A.siren > 0) { return; }          // one at a time, however fast the tapping
+    A.siren = SIREN; A.rung = true;
+    if (!AC || !CFG.siren) { return; }
+    var t = AC.currentTime, o = AC.createOscillator(), f = AC.createBiquadFilter(), v = AC.createGain();
+    o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1500;
+    for (var i = 0; i < 4; i++) { o.frequency.setValueAtTime(i % 2 ? 466 : 622, t + i * 0.55); }
+    v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(0.1, t + 0.04);
+    v.gain.setValueAtTime(0.1, t + 2.1); v.gain.linearRampToValueAtTime(0.0001, t + 2.2);
+    o.connect(f); f.connect(v); v.connect(master); o.start(t); o.stop(t + 2.3);
+    sirenNode = { o: o, v: v };
+  }
+  function sirenOff() {
+    A.siren = 0;
+    if (sirenNode) {
+      try { sirenNode.v.gain.cancelScheduledValues(AC.currentTime); sirenNode.v.gain.setTargetAtTime(0, AC.currentTime, 0.05); } catch (e) { /* done */ }
+      sirenNode = null;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // The dispatcher. 1 to 20 are the Post a Number recordings, copied into
+  // sounds/. Above that it is the device's voice. Anything that will not
+  // speak chimes instead, and the number goes up on the radio.
+  // ------------------------------------------------------------------
+  var CLIPS = {}, unlocked = false, voice = null, sayId = 0, nowClip = null, talking = false;
+  function clipFor(n) {
+    var a = CLIPS[n];
+    if (!a) {
+      a = CLIPS[n] = new window.Audio('sounds/' + n + '.mp3');
+      a.preload = 'auto';
+      a.addEventListener('error', function () { a.broken = true; });
+    }
+    return a;
+  }
+  function unlock() {
+    initAudio();
+    if (unlocked) { return; }
+    unlocked = true;
+    for (var n = 1; n <= 20; n++) {
+      (function (a) {
+        var p;
+        a.muted = true;
+        try { p = a.play(); } catch (e) { a.muted = false; return; }
+        function done() {
+          if (nowClip !== a) { a.pause(); try { a.currentTime = 0; } catch (e) { /* not loaded */ } }
+          a.muted = false;
+        }
+        if (p && p.then) { p.then(done, function () { a.muted = false; }); } else { done(); }
+      })(clipFor(n));
+    }
+    if (hasVoice()) {
+      try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* chime then */ }
+    }
+  }
+  function hasVoice() { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }
+  function pickVoice() {
+    try {
+      var vs = speechSynthesis.getVoices();
+      voice = vs.filter(function (v) { return /^en[-_]GB/i.test(v.lang); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
+    } catch (e) { /* default voice */ }
+  }
+  function setTalk(on) { talking = on; $('radio').classList.toggle('talk', on); }
+  function hush() {
+    sayId++;
+    if (nowClip) { try { nowClip.pause(); nowClip.currentTime = 0; } catch (e) { /* fine */ } nowClip = null; }
+    try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); } } catch (e) { /* fine */ }
+    setTalk(false);
+  }
+  // who: 'call' moves the dispatcher's mouth and, if there is no voice,
+  // puts the number on the radio. 'house' is a house saying its own.
+  function say(n, who) {
+    hush();
+    var id = sayId, over = false;
+    var end = function () { if (!over && id === sayId) { over = true; nowClip = null; setTalk(false); } };
+    var fail = function () {
+      if (over || id !== sayId) { return; }
+      over = true; nowClip = null; chime(n);
+      if (who === 'call') { showNeed(); }
+      setTimeout(function () { if (id === sayId) { setTalk(false); } }, 600);
+    };
+    if (who === 'call') { setTalk(true); } else { talking = true; }
+    if (n <= 20) {
+      var a = clipFor(n), p;
+      if (a.broken) { speak(n, id, end, fail); return; }
+      nowClip = a; a.muted = false; a.onended = end;
+      try { a.currentTime = 0; } catch (e) { /* from wherever */ }
+      try { p = a.play(); } catch (e) { speak(n, id, end, fail); return; }
+      if (p && p.catch) { p.catch(function () { if (id === sayId) { nowClip = null; speak(n, id, end, fail); } }); }
+      setTimeout(end, 4000);
+    } else { speak(n, id, end, fail); }
+  }
+  function speak(n, id, end, fail) {
+    if (!CFG.tts || !hasVoice()) { fail(); return; }
+    // a breath after cancel(), or Chrome drops the next utterance
+    setTimeout(function () {
+      if (id !== sayId) { return; }
+      try {
+        var u = new SpeechSynthesisUtterance(String(n)), started = false;
+        u.lang = 'en-GB'; u.rate = 0.85;
+        if (!voice) { pickVoice(); }
+        if (voice) { u.voice = voice; }
+        u.onstart = function () { started = true; };
+        u.onend = end; u.onerror = fail;
+        say.keep = u;                      // or Chrome may collect it mid-word
+        speechSynthesis.speak(u);
+        // some browsers never send 'start', so ask whether it is speaking
+        // too; one that claims to be but never finishes has failed as well
+        setTimeout(function () { if (!started && !speechSynthesis.speaking) { fail(); } }, 3000);
+        setTimeout(function () { if (started) { end(); } else { fail(); } }, 7000);
+      } catch (e) { fail(); }
+    }, 70);
+  }
+
+  // ------------------------------------------------------------------
+  // A street. The road is one long self-avoiding wander over a grid that
+  // never touches itself, so it reads as a labyrinth but there is always
+  // exactly one way there. Cells are (a, b): a along the screen's long
+  // side, b along the short, so turning the phone just swaps them.
+  // ------------------------------------------------------------------
+  var S = null;               // the street
+  var recent = [];
+  var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  function clash(a, b) {      // thirteen and thirty sound alike: never both
+    var lo = Math.min(a, b), hi = Math.max(a, b);
+    return lo > 12 && lo < 20 && hi === (lo - 10) * 10;
+  }
+  function pickNumbers(lv) {
+    var L = LEVELS[lv], prev = lv > 1 ? LEVELS[lv - 1].max : 0, target, n, out, i;
+    for (i = 0; i < 40; i++) {
+      target = prev && Math.random() < 0.65 ? ri(prev + 1, L.max) : ri(1, L.max);
+      if (recent.indexOf(target) < 0) { break; }
+    }
+    recent.push(target); if (recent.length > 3) { recent.shift(); }
+    out = [target];
+    while (out.length < L.houses) {
+      n = ri(1, L.max);
+      if (out.indexOf(n) < 0 && !clash(n, target)) { out.push(n); }
+    }
+    return { target: target, all: out.sort(function (a, b) { return a - b; }) };
+  }
+
+  function makeStreet(lv, na, nb) {
+    var L = LEVELS[lv], id = function (a, b) { return a * 32 + b; };
+    var inside = function (a, b) { return a >= 0 && b >= 0 && a < na && b < nb; };
+    for (var attempt = 0; attempt < 60; attempt++) {
+      var best = null, bestScore = -1e9;
+      for (var t = 0; t < 160; t++) {
+        var hosp = { a: Math.random() < 0.5 ? 0 : na - 1, b: ri(0, nb - 1) };
+        var d0 = shuffle(DIRS.slice()).filter(function (d) { return inside(hosp.a + d[0], hosp.b + d[1]); })[0];
+        var road = [{ a: hosp.a + d0[0], b: hosp.b + d0[1] }], used = {};
+        used[id(hosp.a, hosp.b)] = 1; used[id(road[0].a, road[0].b)] = 1;
+        for (;;) {
+          var c = road[road.length - 1];
+          if (road.length >= L.len) { break; }
+          var opts = DIRS.map(function (d) { return { a: c.a + d[0], b: c.b + d[1] }; }).filter(function (q) {
+            if (!inside(q.a, q.b) || used[id(q.a, q.b)]) { return false; }
+            return DIRS.every(function (d) {
+              var x = q.a + d[0], y = q.b + d[1];
+              return (x === c.a && y === c.b) || !used[id(x, y)];
+            });
+          });
+          if (!opts.length) { break; }
+          var nx = pick(opts); used[id(nx.a, nx.b)] = 1; road.push(nx);
+        }
+        var turns = 0;
+        for (var i = 2; i < road.length; i++) { if (road[i].a !== road[i - 2].a && road[i].b !== road[i - 2].b) { turns++; } }
+        var sc = road.length * 2 + turns;
+        if (sc > bestScore) { bestScore = sc; best = { hosp: hosp, road: road }; }
+      }
+      var kind = {}, k;
+      kind[id(best.hosp.a, best.hosp.b)] = 'hosp';
+      best.road.forEach(function (c, i) { kind[id(c.a, c.b)] = i; });
+      // plots: free cells beside the road, away from the hospital
+      var plots = [];
+      for (var a = 0; a < na; a++) {
+        for (var b = 0; b < nb; b++) {
+          if (kind[id(a, b)] !== undefined) { continue; }
+          if (Math.abs(a - best.hosp.a) <= 1 && Math.abs(b - best.hosp.b) <= 1) { continue; }
+          var sides = [];
+          DIRS.forEach(function (d) { k = kind[id(a + d[0], b + d[1])]; if (inside(a + d[0], b + d[1]) && typeof k === 'number' && k >= 1) { sides.push(k); } });
+          if (sides.length) { plots.push({ a: a, b: b, at: pick(sides) }); }
+        }
+      }
+      if (plots.length < L.houses) { continue; }
+      plots.sort(function (p, q) { return p.at - q.at || Math.random() - 0.5; });
+      // one from each stretch of road, so houses are spread along it
+      var houses = [], n = L.houses;
+      for (i = 0; i < n; i++) {
+        var lo = Math.floor(i * plots.length / n), hi = Math.floor((i + 1) * plots.length / n) - 1;
+        houses.push(plots[ri(lo, hi)]);
+      }
+      var nums = pickNumbers(lv);
+      houses.forEach(function (h, i) { h.n = nums.all[i]; h.col = i; h.bump = 0; kind[id(h.a, h.b)] = 'house'; });
+      // dead ends, to get lost in
+      var spurs = [];
+      for (t = 0; t < 80 && spurs.length < L.spurs; t++) {
+        var from = ri(2, best.road.length - 2), f = best.road[from], d = pick(DIRS), cells = [], x = f.a, y = f.b;
+        for (i = 0; i < 2; i++) {
+          x += d[0]; y += d[1];
+          if (!inside(x, y) || kind[id(x, y)] !== undefined) { break; }
+          var touching = DIRS.filter(function (e) {
+            var v = kind[id(x + e[0], y + e[1])];
+            return inside(x + e[0], y + e[1]) && (typeof v === 'number' || v === 'spur' || v === 'hosp');
+          }).length;
+          if (touching > (i === 0 ? 1 : 0)) { break; }
+          cells.push({ a: x, b: y });
+        }
+        if (cells.length) { cells.forEach(function (c) { kind[id(c.a, c.b)] = 'spur'; }); spurs.push({ from: f, cells: cells }); }
+      }
+      return {
+        lv: lv, na: na, nb: nb, hosp: best.hosp, road: best.road, houses: houses, spurs: spurs, kind: kind, id: id,
+        target: nums.target, seed: ri(1, 1e6), hue: ri(0, 5), wrong: 0, hint: 0, idle: 0, noVoice: false
+      };
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------
+  // Layout and geometry. One cell is 100 units.
+  // ------------------------------------------------------------------
+  var SW = 0, SH = 0, DPR = 1, land = true, K = 1, OX = 0, OY = 0, area = null, ground = null;
+
+  function measure() {
+    SW = window.innerWidth || 800; SH = window.innerHeight || 500;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var was = land;
+    land = SW >= SH;
+    document.body.className = land ? 'land' : 'port';
+    cv.width = Math.round(SW * DPR); cv.height = Math.round(SH * DPR);
+    area = land ? { x: 12, y: 12, w: SW - 142, h: SH - 24 } : { x: 12, y: 124, w: SW - 24, h: SH - 140 };
+    return was !== land;
+  }
+  function gridSize(lv) {
+    var lo = Math.min(area.w, area.h), hi = Math.max(area.w, area.h);
+    if ((area.w >= area.h) !== land) { lo = land ? area.h : area.w; hi = lo; }
+    var nb = lv >= 4 && lo / 7 >= 62 ? 7 : 5;
+    return { nb: nb, na: clamp(Math.floor(hi / (lo / nb)), nb + 1, lv === 1 ? 8 : nb + 5) };
+  }
+  function P(c) { return land ? { x: c.a * 100 + 50, y: c.b * 100 + 50 } : { x: c.b * 100 + 50, y: c.a * 100 + 50 }; }
+
+  function build() {
+    var i, j, pts = [], len = [0], mids = [], h = P(S.hosp);
+    var w = (land ? S.na : S.nb) * 100, hh = (land ? S.nb : S.na) * 100;
+    K = Math.min(area.w / w, area.h / hh);
+    OX = area.x + (area.w - w * K) / 2; OY = area.y + (area.h - hh * K) / 2;
+    var cs = S.road.map(P);
+    for (i = 0; i < cs.length; i++) {
+      var c = cs[i], p = i ? cs[i - 1] : h, q = cs[i + 1];
+      var x0 = (p.x + c.x) / 2, y0 = (p.y + c.y) / 2;
+      var x1 = q ? (q.x + c.x) / 2 : c.x + (c.x - x0) * 0.2, y1 = q ? (q.y + c.y) / 2 : c.y + (c.y - y0) * 0.2;
+      var ax = lerp(x0, c.x, 0.55), ay = lerp(y0, c.y, 0.55), bx = lerp(x1, c.x, 0.55), by = lerp(y1, c.y, 0.55);
+      for (j = i ? 1 : 0; j <= 16; j++) {
+        var t = j / 16, m = 1 - t;
+        pts.push({ x: m * m * m * x0 + 3 * m * m * t * ax + 3 * m * t * t * bx + t * t * t * x1, y: m * m * m * y0 + 3 * m * m * t * ay + 3 * m * t * t * by + t * t * t * y1 });
+        if (pts.length > 1) {
+          var u = pts[pts.length - 2], v = pts[pts.length - 1];
+          len.push(len[len.length - 1] + Math.hypot(v.x - u.x, v.y - u.y));
+        }
+        if (j === 8) { mids[i] = len[len.length - 1]; }
+      }
+    }
+    S.pts = pts; S.len = len; S.total = len[len.length - 1];
+    S.hp = h; S.hd = { x: (cs[0].x - h.x) / 100, y: (cs[0].y - h.y) / 100 };
+    S.houses.forEach(function (o) {
+      var a = P(o), r = cs[o.at];
+      o.x = a.x; o.y = a.y; o.dx = (r.x - a.x) / 100; o.dy = (r.y - a.y) / 100;
+      var e = S.pts[S.pts.length - 1], ahead = o.at === cs.length - 1 && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < 70;
+      o.stop = ahead ? mids[o.at] - 12 : Math.min(mids[o.at] + 36, S.total - 4);
+    });
+    paintGround();
+  }
+  function along(s) {
+    var L = S.len, lo = 0, hi = L.length - 1;
+    s = clamp(s, 0, S.total);
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (L[m] <= s) { lo = m; } else { hi = m; } }
+    var t = (s - L[lo]) / ((L[hi] - L[lo]) || 1), p = S.pts[lo], q = S.pts[hi];
+    return { x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t) };
+  }
+
+  // ------------------------------------------------------------------
+  // The ambulance: a place on the road, a direction, and it keeps left.
+  // ------------------------------------------------------------------
+  var A = { s: 34, dir: 1, turn: 0, doors: 0, siren: 0, rung: false, v: 0, hop: 0 };
+  function pose() {
+    var p = along(A.s), a = along(A.s - 8), b = along(A.s + 8);
+    var ang = Math.atan2(b.y - a.y, b.x - a.x) + (A.dir < 0 ? Math.PI : 0) + A.turn * Math.PI;
+    var off = 13 + 9 * Math.sin(Math.PI * A.turn);
+    return { x: p.x + Math.sin(ang) * off, y: p.y - Math.cos(ang) * off, ang: ang };
+  }
+  function rear(back) { var p = pose(); return { x: p.x - Math.cos(p.ang) * back, y: p.y - Math.sin(p.ang) * back }; }
+
+  // ------------------------------------------------------------------
+  // The ground: painted once per street, then only copied.
+  // ------------------------------------------------------------------
+  function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+  function trace(c, pts) { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (var i = 1; i < pts.length; i++) { c.lineTo(pts[i].x, pts[i].y); } }
+  function disc(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+  function oval(c, x, y, rx, ry, col) { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill(); }
+  function box(c, x, y, w, h, r, col) {
+    c.fillStyle = col; c.beginPath(); r = Math.min(r, w / 2, h / 2);
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+    c.closePath(); c.fill();
+  }
+  function tree(c, x, y, r, dark) {
+    oval(c, x + r * 0.25, y + r * 0.32, r, r * 0.95, 'rgba(30,60,25,.25)');
+    disc(c, x, y, r, dark ? '#3f7f42' : '#4f9447'); disc(c, x - r * 0.18, y - r * 0.2, r * 0.7, dark ? '#4f9450' : '#63a955');
+    disc(c, x - r * 0.3, y - r * 0.34, r * 0.32, dark ? '#66a963' : '#7fc06b');
+  }
+  function duck(c, x, y, f) {
+    c.save(); c.translate(x, y); c.scale(f, 1);
+    oval(c, 0, 0, 8, 5.5, '#fff'); disc(c, 7, -4, 4, '#fff'); oval(c, 11.5, -3.5, 3, 1.6, '#f2a03a'); disc(c, 8, -5, 0.9, '#222'); c.restore();
+  }
+  function garden(c, x, y, r) {
+    var t = r(), i;
+    if (t < 0.16) {                                       // duck pond
+      oval(c, x, y, 40, 33, '#d9cf9c'); oval(c, x, y, 35, 28, '#6fbfe0'); oval(c, x - 8, y - 7, 18, 9, '#93d3ec');
+      duck(c, x - 10, y + 5, 1); duck(c, x + 13, y - 6, -1);
+    } else if (t < 0.32) {                                // vegetable patch
+      box(c, x - 36, y - 32, 72, 64, 8, '#9a6b42');
+      for (i = 0; i < 12; i++) { disc(c, x - 26 + (i % 4) * 17.5, y - 20 + Math.floor(i / 4) * 20, 6, i % 4 === 1 ? '#ef8436' : '#5fae4d'); }
+    } else if (t < 0.5) {                                 // flowers
+      for (i = 0; i < 9; i++) {
+        var fx = x - 34 + r() * 68, fy = y - 34 + r() * 68, col = ['#fff', '#ffd94a', '#f48fb1', '#c59be8'][Math.floor(r() * 4)];
+        for (var j = 0; j < 5; j++) { disc(c, fx + Math.cos(j * TAU / 5) * 3.6, fy + Math.sin(j * TAU / 5) * 3.6, 2.8, col); }
+        disc(c, fx, fy, 2.2, '#f2a03a');
+      }
+    } else {
+      var n = 2 + Math.floor(r() * 3);
+      for (i = 0; i < n; i++) { tree(c, x + Math.cos(i * TAU / n + t * 9) * 22, y + Math.sin(i * TAU / n + t * 9) * 20, 15 + r() * 8, r() < 0.5); }
+    }
+  }
+  function paintGround() {
+    var z = Math.min(DPR * 1.6, 3600 / Math.max(SW, SH)), r = rng(S.seed), i, x, y;
+    if (!ground) { ground = document.createElement('canvas'); }
+    ground.width = Math.ceil(SW * z); ground.height = Math.ceil(SH * z);
+    var c = ground.getContext('2d');
+    c.setTransform(z * K, 0, 0, z * K, z * OX, z * OY);
+    var x0 = -OX / K, y0 = -OY / K, x1 = (SW - OX) / K, y1 = (SH - OY) / K;
+    c.fillStyle = '#86c766'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.fillStyle = 'rgba(255,255,255,.07)';
+    for (x = Math.floor(x0 / 100); x < x1 / 100; x++) { for (y = Math.floor(y0 / 100); y < y1 / 100; y++) { if ((x + y) & 1) { c.fillRect(x * 100, y * 100, 100, 100); } } }
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // garden paths run in under the road
+    c.strokeStyle = '#e8d9b4'; c.lineWidth = 22;
+    S.houses.forEach(function (h) { c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(h.x + h.dx * 100, h.y + h.dy * 100); c.stroke(); });
+    c.fillStyle = '#cfd6da';
+    c.beginPath(); c.arc(S.hp.x + S.hd.x * 52, S.hp.y + S.hd.y * 52, 46, 0, TAU); c.fill();
+    var end = S.pts[S.pts.length - 1], spurs = S.spurs.map(function (q) { return [P(q.from)].concat(q.cells.map(P)); });
+    [[76, 44, '#d5d9d6'], [64, 38, '#59636d']].forEach(function (l) {
+      c.strokeStyle = l[2]; c.lineWidth = l[0];
+      spurs.forEach(function (q) { trace(c, q); c.stroke(); var e = q[q.length - 1]; disc(c, e.x, e.y, l[1], l[2]); });
+      trace(c, S.pts); c.stroke(); disc(c, end.x, end.y, l[1], l[2]);
+    });
+    c.strokeStyle = '#f4f1e2'; c.lineWidth = 3.4; c.setLineDash([13, 15]);
+    trace(c, S.pts); c.stroke(); c.setLineDash([]);
+    spurs.forEach(function (q) { var e = q[q.length - 1]; disc(c, e.x, e.y, 17, '#d5d9d6'); tree(c, e.x, e.y, 13, false); });
+    // what grows everywhere else
+    var nx = land ? S.na : S.nb, ny = land ? S.nb : S.na;
+    for (x = Math.floor(x0 / 100); x < x1 / 100; x++) {
+      for (y = Math.floor(y0 / 100); y < y1 / 100; y++) {
+        var a = land ? x : y, b = land ? y : x, inGrid = x >= 0 && y >= 0 && x < nx && y < ny;
+        if (inGrid && S.kind[S.id(a, b)] !== undefined) { continue; }
+        if (!inGrid && [end].concat(spurs.map(function (q) { return q[q.length - 1]; })).some(function (e) { return Math.hypot(x * 100 + 50 - e.x, y * 100 + 50 - e.y) < 120; })) { continue; }
+        if (!inGrid && Math.abs(x * 100 + 50 - S.hp.x) < 110 && Math.abs(y * 100 + 50 - S.hp.y) < 110) { continue; }
+        if (inGrid && Math.abs(a - S.hosp.a) + Math.abs(b - S.hosp.b) === 1) { tree(c, x * 100 + 50 + (x * 100 + 50 - S.hp.x) * 0.22, y * 100 + 50 + (y * 100 + 50 - S.hp.y) * 0.22, 17, true); continue; }
+        garden(c, x * 100 + 50, y * 100 + 50, r);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Drawing: buildings, ambulance, people.
+  // ------------------------------------------------------------------
+  var ROOFS = [['#d9583f', '#b9432e'], ['#4d86c6', '#386aa5'], ['#e39a35', '#c17d20'], ['#8a64b5', '#6f4b99'], ['#3f9d8c', '#2d7d6f'], ['#c75f8b', '#a64770'], ['#9b6a45', '#7d5233']];
+  var FONT = 'ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  var clock = 0;
+
+  function drawHouse(h) {
+    var col = ROOFS[(h.col + S.hue) % ROOFS.length], b = reduced ? 0 : Math.sin(h.bump * 16) * h.bump * 0.12;
+    g.save(); g.translate(h.x, h.y);
+    if (S.hint >= 2 && phase === 'listen' && h.n === S.target) {
+      var p = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 4);
+      g.fillStyle = 'rgba(255,236,120,' + (0.45 + 0.4 * p) + ')';
+      g.beginPath(); g.arc(0, 0, 62 + 6 * p, 0, TAU); g.fill();
+      g.strokeStyle = '#fff6c2'; g.lineWidth = 5; g.stroke();
+    }
+    g.scale(1 + b, 1 - b);
+    g.save(); g.rotate(Math.atan2(h.dy, h.dx) - Math.PI / 2);     // front of the house is now +y
+    box(g, -39, -31, 86, 76, 6, 'rgba(30,50,25,.24)');
+    box(g, -16, 36, 32, 12, 3, '#f4ead0'); box(g, -10, 34, 20, 9, 2, '#7a3e2a');
+    box(g, -43, -40, 86, 40, 5, col[1]); box(g, -43, -2, 86, 40, 5, col[0]);
+    g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 2;
+    for (var i = -30; i <= 34; i += 13) { if (i > 4 || i < -7) { g.beginPath(); g.moveTo(-41, i); g.lineTo(41, i); g.stroke(); } }
+    box(g, -45, -5, 90, 7, 3, 'rgba(255,255,255,.5)');
+    box(g, 21, -36, 15, 14, 2, '#8d5a44'); box(g, 25, -32, 7, 6, 1, '#3c2a24');
+    g.restore();
+    box(g, -35, -25, 70, 50, 11, 'rgba(0,0,0,.2)'); box(g, -35, -28, 70, 50, 11, '#fffdf4');
+    g.fillStyle = '#1d2b3a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 ' + (h.n > 99 ? 35 : 44) + 'px ' + FONT; g.fillText(String(h.n), 0, -1);
+    g.restore();
+  }
+
+  function drawHospital() {
+    var b = reduced ? 0 : Math.sin(hospBump * 18) * hospBump * 0.07;
+    g.save(); g.translate(S.hp.x, S.hp.y); g.scale(1 + b, 1 - b);
+    g.save(); g.rotate(Math.atan2(S.hd.y, S.hd.x) - Math.PI / 2);
+    box(g, -54, -50, 118, 104, 8, 'rgba(30,50,25,.24)');
+    box(g, -58, -56, 116, 100, 7, '#f6f8f9'); box(g, -52, -50, 104, 88, 5, '#dfe8ed');
+    box(g, -20, 38, 40, 13, 3, '#2f86c9'); box(g, -13, 41, 26, 10, 2, '#bfe3f5');
+    box(g, 32, -44, 14, 12, 2, '#aebbc3'); box(g, -46, -44, 14, 12, 2, '#aebbc3');
+    g.restore();
+    disc(g, 0, -4, 36, '#2f86c9'); disc(g, 0, -4, 31, '#fff'); disc(g, 0, -4, 28, '#2f86c9');
+    box(g, -15, -21, 8, 34, 2, '#fff'); box(g, 7, -21, 8, 34, 2, '#fff'); box(g, -10, -8, 20, 8, 1, '#fff');
+    g.restore();
+  }
+
+  function drawAmbulance() {
+    var p = pose(), on = A.siren > 0, blink = reduced ? on : on && Math.floor(A.siren / 0.27) % 2 === 0;
+    g.save(); g.translate(p.x, p.y);
+    if (on) {
+      g.fillStyle = 'rgba(70,150,255,.3)'; g.beginPath(); g.arc(0, 0, reduced ? 46 : (blink ? 54 : 42), 0, TAU); g.fill();
+    } else if (phase === 'drive' && !A.rung) {          // the light asks to be tapped
+      var q = reduced ? 0.4 : (clock * 0.8) % 1;
+      g.strokeStyle = 'rgba(90,175,255,' + (0.9 - q * 0.8) + ')'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 30 + q * 28, 0, TAU); g.stroke();
+    }
+    g.rotate(p.ang);
+    var sc = 1.08 + (reduced ? 0 : 0.12 * Math.sin(Math.PI * A.hop)); g.scale(sc, sc);
+    box(g, -27, -13, 58, 32, 6, 'rgba(0,0,0,.25)');
+    if (A.doors > 0) {                                     // back doors swing out
+      [-1, 1].forEach(function (k) { g.save(); g.translate(-29, 14 * k); g.rotate(k * (Math.PI / 2 - A.doors * 2.2) * -1 + (k < 0 ? 0 : 0)); box(g, -1.5, k < 0 ? 0 : -13, 3.5, 13, 1, '#e0b800'); g.restore(); });
+    }
+    box(g, -30, -16, 60, 32, 6, '#ffd617');
+    for (var i = 0; i < 6; i++) { box(g, -28 + i * 7, i % 2 ? -16 : -13, 7, 3, 0, '#1f8a4d'); box(g, -28 + i * 7, i % 2 ? 13 : 10, 7, 3, 0, '#1f8a4d'); }
+    box(g, 13, -13, 9, 26, 3, '#24384a'); box(g, 14.5, -10, 3, 20, 1.5, '#7fb2d2');
+    if (A.doors > 0.5) { box(g, -30, -11, 7, 22, 2, '#3c4852'); }
+    box(g, 27, -13, 4, 7, 2, '#fff8d0'); box(g, 27, 6, 4, 7, 2, '#fff8d0');
+    box(g, -15, -2.6, 16, 5.2, 1, '#1f8a4d'); box(g, -9.6, -8, 5.2, 16, 1, '#1f8a4d');
+    box(g, 5, -12, 6, 10, 2, blink ? '#e8f6ff' : '#2a6fd0'); box(g, 5, 2, 6, 10, 2, on && !blink ? '#e8f6ff' : '#2a6fd0');
+    g.restore();
+  }
+
+  // People face us, feet at the origin, about 56 units tall.
+  function drawPerson(p) {
+    if (p.k <= 0.02) { return; }
+    var walk = p.walking && !reduced ? p.step : 0, limp = p.ail === 'toe' || p.ail === 'bucket';
+    var sw = Math.sin(walk * 9), up = Math.abs(sw) * (limp ? 5 : 2.5);
+    var hic = p.ail === 'hic' && !reduced ? Math.max(0, Math.sin(clock * 5)) * 5 : 0;
+    var shake = p.no && !reduced ? Math.sin(clock * 11) * 2.8 : 0, happy = !p.ail && !p.no;
+    g.save(); g.translate(p.x, p.y); g.scale(p.k * (p.size || 1), p.k * (p.size || 1));
+    oval(g, 0, 1, 13, 4.5, 'rgba(20,40,20,.25)');
+    g.translate(0, -up - hic);
+    if (limp && p.walking) { g.rotate(sw * 0.09); }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // legs
+    g.strokeStyle = p.legs; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(-4, -16); g.lineTo(-5 - sw * 1.5, -3 + Math.max(0, sw) * -3); g.moveTo(4, -16); g.lineTo(5 - sw * 1.5, -3 + Math.max(0, -sw) * -3); g.stroke();
+    oval(g, -6 - sw * 1.5, -2 + Math.max(0, sw) * -3, 5, 3, '#3a2f2c');
+    if (p.ail === 'toe') {
+      oval(g, 10, -5, 12, 8.5, '#fff'); g.strokeStyle = '#d4dbe0'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(4, -11); g.lineTo(8, 2); g.moveTo(10, -13); g.lineTo(14, 2); g.stroke(); disc(g, 19, -6, 3.6, '#ef6a5e');
+    } else if (p.ail === 'bucket') {
+      g.fillStyle = '#4fa3d8'; g.beginPath(); g.moveTo(-3, -16); g.lineTo(17, -16); g.lineTo(14, 2); g.lineTo(0, 2); g.closePath(); g.fill();
+      oval(g, 7, -16, 10, 3, '#8fcbee'); g.strokeStyle = '#6d7a84'; g.lineWidth = 1.8; g.beginPath(); g.arc(7, -14, 11, 0.1, Math.PI - 0.1); g.stroke();
+    } else { oval(g, 6 - sw * 1.5, -2 + Math.max(0, -sw) * -3, 5, 3, '#3a2f2c'); }
+    // arms, one up if waving
+    var wv = p.wave ? (reduced ? 0.4 : Math.sin(clock * 9) * 0.5) : 0;
+    g.strokeStyle = p.shirt; g.lineWidth = 5.5;
+    g.beginPath(); g.moveTo(-9, -30); g.lineTo(-14, -20 + sw * 2);
+    g.moveTo(9, -30); if (p.wave) { g.lineTo(18 + wv * 5, -43); } else { g.lineTo(14, -20 - sw * 2); } g.stroke();
+    disc(g, -14.5, -18 + sw * 2, 3, p.skin); if (p.wave) { disc(g, 19 + wv * 6, -46, 3.4, p.skin); } else { disc(g, 14.5, -18 - sw * 2, 3, p.skin); }
+    box(g, -11, -35, 22, 22, 7, p.shirt);
+    if (p.medic) { box(g, -11, -24, 22, 4, 0, '#e9f25c'); box(g, -2.4, -33, 4.8, 1.8, 0, '#fff'); box(g, -0.9, -34.5, 1.8, 4.8, 0, '#fff'); }
+    if (p.ail === 'whistle') { oval(g, 0, -21, 13, 9, p.shirt); }
+    // head
+    g.translate(shake, 0);
+    if (p.hair === 1) { oval(g, 0, -43, 15, 14, p.hcol); box(g, -14.5, -44, 29, 17, 6, p.hcol); }
+    disc(g, 0, -45, 13, p.skin);
+    if (p.hair === 0) { g.fillStyle = p.hcol; g.beginPath(); g.arc(0, -46, 13.4, Math.PI * 1.02, Math.PI * 1.98); g.quadraticCurveTo(4, -53, -13, -47); g.fill(); }
+    if (p.hair === 1) { g.fillStyle = p.hcol; g.beginPath(); g.arc(0, -46, 13.8, Math.PI, TAU); g.quadraticCurveTo(0, -54, -13.8, -46); g.fill(); }
+    if (p.hair === 2) { for (var i = 0; i < 6; i++) { disc(g, Math.cos(Math.PI * (1.02 + i * 0.192)) * 12, -47 + Math.sin(Math.PI * (1.02 + i * 0.192)) * 10, 5.2, p.hcol); } }
+    if (p.hair === 3) { disc(g, -13, -46, 3.6, p.hcol); disc(g, 13, -46, 3.6, p.hcol); }
+    if (p.medic) { box(g, -13.5, -60, 27, 9, 5, '#1c6b42'); box(g, -15, -53.5, 30, 3.6, 1.8, '#12502f'); }
+    if (p.ail === 'spots') { [[-8, -50], [-9, -42], [7, -51], [9, -43], [0, -53], [-3, -36.5], [5, -37]].forEach(function (s) { disc(g, s[0], s[1], 1.9, '#e5484d'); }); }
+    disc(g, -4.6, -45.5, 1.9, '#2b2320'); disc(g, 4.6, -45.5, 1.9, '#2b2320');
+    g.strokeStyle = '#7d352e'; g.lineWidth = 1.9; g.beginPath();
+    if (p.ail === 'hic' && hic > 1) { g.arc(0, -38, 2.4, 0, TAU); }
+    else if (happy || p.no) { g.arc(0, -41.5, 4.6, 0.25, Math.PI - 0.25); }
+    else { g.moveTo(-4, -37.5); g.quadraticCurveTo(-2, -40, 0, -38); g.quadraticCurveTo(2, -36.4, 4, -38.5); }
+    g.stroke();
+    if (happy) { disc(g, -8.6, -41, 2.1, 'rgba(240,110,100,.45)'); disc(g, 8.6, -41, 2.1, 'rgba(240,110,100,.45)'); }
+    if (p.ail === 'pan') {
+      box(g, 12, -57, 21, 4.6, 2.3, '#2c353c'); box(g, -15, -64, 30, 16, 5, '#8d9aa4'); box(g, -16.5, -51, 33, 4, 2, '#a9b6bf'); box(g, -10, -62, 5, 9, 2.5, '#b9c5cc');
+    }
+    if (p.ail === 'nose') {
+      disc(g, 0, -41.5, 6.4, '#e5484d'); disc(g, -2, -43.5, 1.9, '#ff9b95');
+      var dr = reduced ? 0.4 : (clock * 0.9) % 1; oval(g, 1, -34 + dr * 9, 1.6, 2.5, 'rgba(110,190,235,' + (1 - dr * 0.8) + ')');
+    }
+    if (p.ail === 'nest') {
+      oval(g, 0, -58, 14, 5.6, '#8a5f36'); g.strokeStyle = '#b58a55'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(-13, -58); g.lineTo(-3, -55); g.moveTo(-6, -61); g.lineTo(8, -55); g.moveTo(4, -61); g.lineTo(14, -58); g.stroke();
+      [-6, 5].forEach(function (x, i) {
+        var by = -64 - (reduced ? 0 : Math.max(0, Math.sin(clock * 6 + i * 2)) * 2);
+        disc(g, x, by, 4.2, i ? '#f4c430' : '#59a7dd'); disc(g, x - 1, by - 1, 0.9, '#222'); g.fillStyle = '#ef8436'; g.beginPath(); g.moveTo(x - 4, by - 1); g.lineTo(x - 8, by + 0.4); g.lineTo(x - 4, by + 1.6); g.fill();
+      });
+    }
+    if (p.ail === 'hic') { for (i = 0; i < 3; i++) { var hp = reduced ? 0.3 * i + 0.1 : (clock * 0.6 + i / 3) % 1; g.strokeStyle = 'rgba(255,255,255,' + (1 - hp) + ')'; g.lineWidth = 1.8; g.beginPath(); g.arc(12 + Math.sin(i * 2 + hp * 5) * 4, -48 - hp * 22, 2.5 + hp * 2.5, 0, TAU); g.stroke(); } }
+    if (p.ail === 'whistle') {
+      for (i = 0; i < 2; i++) {
+        var wp = reduced ? 0.3 + i * 0.3 : (clock * 0.55 + i / 2) % 1, wx = (i ? 1 : -1) * (15 + wp * 6), wy = -44 - wp * 18;
+        g.globalAlpha = 1 - wp * 0.8; oval(g, wx, wy, 3.2, 2.5, '#24507e'); g.strokeStyle = '#24507e'; g.lineWidth = 1.7; g.beginPath(); g.moveTo(wx + 2.8, wy); g.lineTo(wx + 2.8, wy - 9); g.lineTo(wx + 7, wy - 7); g.stroke(); g.globalAlpha = 1;
+      }
+    }
+    g.restore();
+  }
+
+  var SKINS = ['#f3c6a5', '#e0a77e', '#c68863', '#8d5a3c', '#f7d3b8'], HAIR = ['#3a2a20', '#6b4226', '#d9a441', '#b5522b', '#20191a', '#cfd3d6'];
+  var SHIRTS = ['#e4572e', '#3f88c5', '#f2b134', '#8e5bb5', '#e26d9c', '#46a094'], AILS = ['pan', 'spots', 'hic', 'toe', 'bucket', 'nose', 'whistle', 'nest'], ailBag = [];
+  function someone(ail) {
+    return { x: 0, y: 0, k: 0, want: 0, step: 0, skin: pick(SKINS), hcol: pick(HAIR), hair: ail === 'nest' ? 2 : ri(0, 3), shirt: pick(SHIRTS), legs: pick(['#3c4b66', '#5a4634', '#46505a']), ail: ail || null };
+  }
+  function patientNow() { if (!ailBag.length) { ailBag = shuffle(AILS.slice()); } return someone(ailBag.pop()); }
+  var medic = { x: 0, y: 0, k: 0, want: 0, step: 0, skin: '#e0a77e', hcol: '#3a2a20', hair: 0, shirt: '#1f7a4d', legs: '#1c5a3b', medic: true, ail: null };
+
+  // ------------------------------------------------------------------
+  // The story. Generators stepped by the frame clock, so a pause is a
+  // pause. main is the round; aside is a wrong house's resident.
+  // ------------------------------------------------------------------
+  var phase = 'title', main = null, aside = null, actors = [], bits = [], hospBump = 0, paused = false;
+  var iris = { r: 1, want: 1 }, cam = { z: 1, x: 0, y: 0, on: null, k: 0 }, patient = null, resident = null, lastCall = -9;
+
+  function* tween(d, fn) { var t = 0; while (t < d) { t += yield; fn(Math.min(1, t / d)); } }
+  function* wait(d) { var t = 0; while (t < d) { t += yield; } }
+  function* walkTo(p, x, y, speed) {
+    p.tx = x; p.ty = y; p.walking = true;               // kept on the person so a rotation can swap them
+    for (;;) {
+      var dt = yield, dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), m = speed * dt;
+      p.step += dt;
+      if (d <= m) { p.x = p.tx; p.y = p.ty; break; }
+      p.x += dx / d * m; p.y += dy / d * m;
+    }
+    p.walking = false;
+  }
+  // from a front door to the back doors, round the ambulance, never over it
+  function* walkRound(p, speed) {
+    var q = pose(), c = Math.cos(q.ang), s = Math.sin(q.ang), dx = p.x - q.x, dy = p.y - q.y;
+    var u = dx * c + dy * s, w = dy * c - dx * s, side = w < 0 ? -32 : 32;
+    var at = function (a, b) { return { x: q.x + a * c - b * s, y: q.y + a * s + b * c }; }, stops = [];
+    if (u > -34) { if (Math.abs(w) < 32) { stops.push(at(Math.max(u, 40), side)); stops.push(at(-46, side)); } else { stops.push(at(-46, side)); } }
+    stops.push(at(-42, 0));
+    for (var i = 0; i < stops.length; i++) { yield* walkTo(p, stops[i].x, stops[i].y, speed); }
+  }
+  function* together(list) {
+    var dt = 0;
+    list.forEach(function (q) { q.next(); });
+    while (list.length) { dt = yield; list = list.filter(function (q) { return !q.next(dt).done; }); }
+  }
+  function* driveTo(s) {
+    var from = A.s, dist = Math.abs(s - from), d = clamp(dist / 330, 1.4, 8), t = 0;
+    engineOn(); A.rung = false;
+    while (t < d) {
+      t += yield;
+      var u = Math.min(1, t / d);
+      // speed up, cruise, slow down
+      var r = 0.16, e = u < r ? u * u / (2 * r) : (u > 1 - r ? 1 - r - (1 - u) * (1 - u) / (2 * r) : u - r / 2);
+      e = e / (1 - r);
+      A.s = lerp(from, s, e); engineRev(Math.min(1, Math.min(u, 1 - u) / r));
+    }
+    A.s = s; engineRev(0); sirenOff();
+  }
+  function showNeed() { S.noVoice = true; syncNeed(); }
+  function syncNeed() {
+    var n = $('need'), on = !!S && phase === 'listen' && (S.hint >= 1 || S.noVoice);
+    n.hidden = !on; if (on) { n.textContent = S.target; }
+  }
+
+  function* open() {
+    phase = 'arrive'; syncNeed();
+    iris.want = 1; yield* wait(0.8);
+    phase = 'listen'; S.idle = 0;
+    yield* call();
+  }
+  function* call() {
+    lastCall = clock; SFX.radio(); yield* wait(0.5);
+    if (phase === 'listen') { say(S.target, 'call'); }
+  }
+
+  function* wrongHouse(h) {
+    h.bump = 1; hush(); SFX.no();
+    resident = someone(null); resident.no = true; resident.wave = true; resident.size = 1.25;
+    resident.home = h; resident.want = 1;
+    yield* wait(0.45); say(h.n, 'house'); yield* wait(1.5);
+    resident.want = 0; yield* wait(0.3); resident = null;
+    if (S.wrong >= 2 && S.hint < 1) { S.hint = 1; } else if (S.wrong >= 4) { S.hint = 2; }
+    syncNeed(); S.idle = 0;
+    yield* call();
+  }
+
+  function* rescue(h) {
+    var i, p;                 // i, p: spots on the road
+    phase = 'go'; syncNeed(); hush(); SFX.yes(); h.bump = 1;
+    yield* wait(0.35); say(h.n, 'house'); yield* wait(0.95);
+    phase = 'drive'; siren();
+    yield* driveTo(h.stop);
+    engineOff(); phase = 'scene';
+    cam.on = function () { return { x: h.x + h.dx * 72, y: h.y + h.dy * 72 }; };
+    yield* wait(0.5);
+    SFX.door(); yield* tween(0.3, function (t) { A.doors = t; });
+    // the ambulance man hops out of the back
+    p = rear(36); medic.x = p.x; medic.y = p.y; medic.want = 1; medic.size = 0.85; actors.push(medic); SFX.hop();
+    i = rear(66); yield* walkTo(medic, i.x, i.y, 60);
+    medic.wave = true;
+    // and out comes the patient
+    patient = patientNow(); patient.size = 0.85; patient.x = h.x + h.dx * 44; patient.y = h.y + h.dy * 44 + 4; patient.want = 1; actors.push(patient);
+    h.bump = 0.6; SFX.ail[patient.ail](); yield* wait(1.3);
+    SFX.ail[patient.ail]();
+    yield* walkRound(patient, 34); yield* wait(0.2);
+    medic.wave = false; SFX.hop(); patient.want = 0; yield* wait(0.3);
+    i = rear(38); yield* walkTo(medic, i.x, i.y + 6, 60); medic.want = 0; yield* wait(0.25);
+    actors = [];
+    yield* tween(0.25, function (t) { A.doors = 1 - t; }); A.doors = 0; SFX.door();
+    cam.on = null; yield* wait(0.45);
+    phase = 'drive'; engineOn();
+    yield* tween(1.1, function (t) { A.turn = ease(t); }); A.turn = 0; A.dir = -A.dir;
+    yield* driveTo(84);
+    // swing round, so the back doors face the hospital
+    yield* tween(1.1, function (t) { A.turn = ease(t); }); A.turn = 0; A.dir = 1;
+    engineOff(); phase = 'scene';
+    cam.on = function () { return { x: S.hp.x + S.hd.x * 62, y: S.hp.y + S.hd.y * 62 }; };
+    yield* wait(0.5); SFX.door(); yield* tween(0.3, function (t) { A.doors = t; });
+    var side = function (d, o) { return { x: S.hp.x + S.hd.x * d - S.hd.y * o, y: S.hp.y + S.hd.y * d + S.hd.x * o }; };
+    var door = side(56, 0), front = side(74, 0), stand = side(78, 34);
+    i = rear(40); patient.x = medic.x = i.x; patient.y = medic.y = i.y; patient.want = 1; actors = [medic, patient]; SFX.hop();
+    yield* wait(0.5);
+    yield* together([
+      (function* () { yield; yield* walkTo(patient, door.x, door.y, 26); patient.want = 0; })(),
+      (function* () { yield; yield* wait(0.7); medic.want = 1; yield* walkTo(medic, stand.x, stand.y, 40); })()
+    ]);
+    yield* tween(0.25, function (t) { A.doors = 1 - t; }); A.doors = 0;
+    hospBump = 1; SFX.fix(); yield* wait(0.6); hospBump = 0.8; yield* wait(0.7);
+    // mended
+    patient.ail = null; patient.want = 1; hospBump = 0.6; SFX.hooray(); medic.wave = true;
+    yield* walkTo(patient, front.x, front.y, 40);
+    patient.wave = true; confetti(front.x, front.y - 40);
+    yield* wait(2.1);
+    score();
+    iris.want = 0; yield* wait(0.75);
+    newStreet();
+  }
+
+  function score() {
+    if (CFG.fix) { return; }
+    if (S.hint >= 2) { CFG.stuck++; CFG.good = 0; if (CFG.stuck >= 2) { CFG.stuck = 0; CFG.lvl = Math.max(1, CFG.lvl - 1); } }
+    else if (!S.wrong && !S.hint) { CFG.stuck = 0; CFG.good++; if (CFG.good >= 4) { CFG.good = 0; CFG.lvl = Math.min(5, CFG.lvl + 1); } }
+    save();
+  }
+  function confetti(x, y) {
+    if (reduced) { return; }
+    for (var i = 0; i < 26; i++) { bits.push({ x: x, y: y, vx: (Math.random() - 0.5) * 130, vy: -40 - Math.random() * 90, a: Math.random() * 6, t: 1.7, c: pick(SHIRTS) }); }
+  }
+  function layStreet() {
+    var q = gridSize(level());
+    // a cramped, squarish screen may not fit ten houses: make room
+    do { S = makeStreet(level(), q.na++, q.nb); } while (!S);
+    A.s = 34; A.dir = 1; A.turn = 0; A.doors = 0; A.siren = 0;
+    actors = []; bits = []; aside = null; resident = null; patient = null; medic.k = medic.want = 0; medic.wave = medic.walking = false;
+    cam.on = null; cam.k = 0; hospBump = 0;
+    build();
+  }
+  function newStreet() { hush(); engineOff(); sirenOff(); layStreet(); iris.r = 0; main = open(); main.next(); }
+
+  // ------------------------------------------------------------------
+  // Frame
+  // ------------------------------------------------------------------
+  function ease1(o, dt) { o.k += clamp(o.want - o.k, -dt * 5, dt * 5); }
+  function update(dt) {
+    clock += dt;
+    var m = main;                       // finishing a round starts the next one
+    if (m && m.next(dt).done && main === m) { main = null; }
+    if (aside && aside.next(dt).done) { aside = null; }
+    actors.forEach(function (p) { ease1(p, dt); });
+    if (resident) { ease1(resident, dt); resident.x = resident.home.x + resident.home.dx * 58; resident.y = resident.home.y + resident.home.dy * 58 + 14; }
+    S.houses.forEach(function (h) { h.bump = Math.max(0, h.bump - dt * 1.8); });
+    hospBump = Math.max(0, hospBump - dt * 1.6);
+    A.siren = Math.max(0, A.siren - dt); A.hop = Math.max(0, A.hop - dt * 3);
+    iris.r += clamp(iris.want - iris.r, -dt * 1.6, dt * 1.6);
+    if (reduced) { cam.k = cam.on ? 1 : 0; } else { cam.k += clamp((cam.on ? 1 : 0) - cam.k, -dt * 2, dt * 2); }
+    if ($('hud').classList.contains('away') !== !!cam.on) { $('hud').classList.toggle('away', !!cam.on); }
+    if (cam.on) { var q = cam.on(); cam.x = q.x; cam.y = q.y; }
+    bits = bits.filter(function (b) { b.t -= dt; b.vy += 110 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += dt * 5; return b.t > 0; });
+    if (phase === 'listen' && !aside && !main && !talking) {
+      S.idle += dt;
+      if (S.idle > 14 && S.hint < 2) { S.idle = 0; S.hint++; syncNeed(); main = call(); main.next(); }
+    }
+  }
+
+  function view() {      // where the camera is: centre and zoom, inside the ground
+    var e = ease(cam.k), z = lerp(1, 2.1, e), w = SW / K, h = SH / K, x0 = -OX / K, y0 = -OY / K;
+    var x = lerp(x0 + w / 2, cam.x, e), y = lerp(y0 + h / 2, cam.y, e);
+    return { z: z, x: clamp(x, x0 + w / 2 / z, x0 + w - w / 2 / z), y: clamp(y, y0 + h / 2 / z, y0 + h - h / 2 / z) };
+  }
+  function toWorld(px, py) { var v = view(), s = K * v.z; return { x: (px - SW / 2) / s + v.x, y: (py - SH / 2) / s + v.y }; }
+  function toScreen(x, y) { var v = view(), s = K * v.z; return { x: (x - v.x) * s + SW / 2, y: (y - v.y) * s + SH / 2 }; }
+
+  function draw() {
+    var v = view(), s = K * v.z * DPR;
+    g.setTransform(s, 0, 0, s, SW * DPR / 2 - v.x * s, SH * DPR / 2 - v.y * s);
+    g.drawImage(ground, -OX / K, -OY / K, SW / K, SH / K);
+    drawHospital();
+    S.houses.forEach(drawHouse);
+    var by = pose().y, cast = actors.slice().sort(function (a, b) { return a.y - b.y; });
+    cast.forEach(function (p) { if (p.y < by) { drawPerson(p); } });
+    drawAmbulance();
+    cast.forEach(function (p) { if (p.y >= by) { drawPerson(p); } });
+    if (resident) { drawPerson(resident); }
+    bits.forEach(function (b) { g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.globalAlpha = Math.min(1, b.t * 2); g.fillStyle = b.c; g.fillRect(-2.5, -1.6, 5, 3.2); g.restore(); });
+    if (iris.r < 1) {
+      g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      g.fillStyle = '#143049';
+      if (reduced) { g.globalAlpha = 1 - iris.r; g.fillRect(0, 0, SW, SH); g.globalAlpha = 1; }
+      else {
+        var c = toScreen(S.hp.x, S.hp.y);
+        g.beginPath(); g.rect(0, 0, SW, SH); g.arc(c.x, c.y, Math.max(0, ease(iris.r) * Math.hypot(SW, SH)), 0, TAU, true); g.fill('evenodd');
+      }
+    }
+  }
+  var last = 0;
+  function frame(now) {
+    var dt = clamp((now - last) / 1000, 0, 0.05); last = now;
+    if (!paused) { update(dt); }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ------------------------------------------------------------------
+  // Touch
+  // ------------------------------------------------------------------
+  function tapHouse(h) {
+    if (phase !== 'listen') { return; }
+    if (h.n === S.target) {
+      aside = null; if (resident) { resident.want = 0; }
+      main = rescue(h); main.next();
+    } else if (!aside) {
+      S.wrong++; main = null; aside = wrongHouse(h); aside.next();
+    }
+  }
+  function tap(px, py) {
+    var q = toWorld(px, py), p = pose(), best = null, bd = 66;
+    if (phase === 'drive') { if (Math.hypot(q.x - p.x, q.y - p.y) < 110) { siren(); } return; }
+    if (phase !== 'listen') { return; }
+    S.houses.forEach(function (h) { var d = Math.hypot(q.x - h.x, q.y - h.y); if (d < bd) { bd = d; best = h; } });
+    if (best) { tapHouse(best); return; }
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 45 && A.hop <= 0 && !talking) { A.hop = 1; SFX.horn(); }
+  }
+  cv.addEventListener('pointerdown', function (e) { initAudio(); if (!paused) { tap(e.clientX, e.clientY); } });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  $('radio').addEventListener('click', function () {
+    if (phase !== 'listen' || aside || main || talking || clock - lastCall < 1.2) { return; }
+    S.idle = 0; main = call(); main.next();
+  });
+  $('title').addEventListener('click', function () {
+    if (phase !== 'title') { return; }
+    unlock(); $('title').hidden = true; $('hud').hidden = false;
+    main = open(); main.next();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hush(); if (AC) { AC.suspend(); } } else if (AC) { AC.resume(); }
+  });
+  function relayout() {
+    var flipped = measure();
+    if (!S) { return; }
+    if (flipped) {
+      actors.concat(bits).forEach(function (p) { var t = p.x; p.x = p.y; p.y = t; t = p.tx; p.tx = p.ty; p.ty = t; });
+    }
+    build();
+  }
+  window.addEventListener('resize', relayout);
+
+  // ------------------------------------------------------------------
+  // Parent panel
+  // ------------------------------------------------------------------
+  var sure = 0;
+  function syncPanel() {
+    Array.prototype.forEach.call($('segLevel').children, function (b) { b.setAttribute('aria-pressed', String(+b.dataset.l === CFG.fix)); });
+    $('lvNote').textContent = 'Auto moves up after four right first time, and eases back after two that needed the glowing house. Now on 1 to ' + LEVELS[CFG.lvl].max + '.';
+    [['swTts', CFG.tts], ['swSiren', CFG.siren]].forEach(function (q) { $(q[0]).setAttribute('aria-checked', String(q[1])); $(q[0]).querySelector('.tw').textContent = q[1] ? 'On' : 'Off'; });
+    $('again').className = 'wide' + (sure ? ' sure' : ''); $('again').textContent = sure ? 'Tap again to go back to 1 to 5' : 'Start again from 1 to 5';
+  }
+  var openedAt = 0;
+  function openParent() { sure = 0; openedAt = level(); paused = true; hush(); if (AC) { AC.suspend(); } syncPanel(); $('parent').classList.add('open'); }
+  function closeParent() {
+    $('parent').classList.remove('open'); paused = false; initAudio();
+    if (level() !== openedAt) { if (phase === 'title') { layStreet(); } else { newStreet(); } }
+  }
+  AdultGate.attach(openParent);
+  $('segLevel').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { CFG.fix = +b.dataset.l; save(); syncPanel(); } });
+  $('swTts').addEventListener('click', function () { CFG.tts = !CFG.tts; save(); syncPanel(); });
+  $('swSiren').addEventListener('click', function () { CFG.siren = !CFG.siren; save(); syncPanel(); });
+  $('again').addEventListener('click', function () {
+    if (!sure) { sure = 1; syncPanel(); return; }
+    sure = 0; CFG.lvl = 1; CFG.good = CFG.stuck = 0; CFG.fix = 0; save(); syncPanel();
+  });
+  $('close').addEventListener('click', closeParent);
+  $('parent').addEventListener('click', function (e) { if (e.target === $('parent')) { closeParent(); } });
+
+  if (hasVoice()) { pickVoice(); if (speechSynthesis.addEventListener) { speechSynthesis.addEventListener('voiceschanged', pickVoice); } }
+
+  measure(); layStreet();
+  requestAnimationFrame(function (t) { last = t; frame(t); });
+
+  // For testing from the console.
+  window.__ambulance = {
+    state: function () { return { phase: phase, S: S, A: A, CFG: CFG, patient: patient, talking: talking, need: $('need').hidden ? null : $('need').textContent }; },
+    run: function (sec) { for (var t = 0; t < sec; t += 1 / 30) { update(1 / 30); } draw(); },
+    right: function () { tapHouse(S.houses.filter(function (h) { return h.n === S.target; })[0]); },
+    wrong: function () { tapHouse(S.houses.filter(function (h) { return h.n !== S.target; })[0]); },
+    level: function (n) { CFG.fix = n; newStreet(); },
+    pause: function (on) { paused = on; },
+    ail: function (a) { ailBag.push(a); },
+    make: makeStreet, clash: clash, screen: toScreen
+  };
+})();
+</script>
+</body>
+</html>
