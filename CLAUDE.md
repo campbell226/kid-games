@@ -137,11 +137,14 @@ crossing pictures top them up. No saved progress, so no `Players` block.
 Ambulance Man (`games/ambulance-man/`) is for the younger child: the
 dispatcher says a number, he taps that house, and the ambulance drives there
 and brings a patient with a silly ailment back to the hospital. Then there is
-a new street. Its `sounds/` are a copy of Post a Number's 1 to 20; 21 to 100
-are the device's voice, which is on by default here at James's request (the
-one exception to the text-to-speech rule), with a switch in the parent panel.
-With no voice it chimes and shows the number on the radio. If 21 to 100 are
-ever recorded, drop the clips in and raise the two 20s in `say` and `unlock`.
+a new street. Its `sounds/` are Dad's voice: 1 to 100, and six
+openings (`intro-1` to `intro-6`, "Quick! Get to..." and so on) that run
+straight into a number, on the first call only. No text-to-speech. They were
+cut from two recordings kept in the commit titled "Dad's raw number and
+introduction recordings": low-cut at 120 Hz, a light spectral clean and one
+loudness for all. Keep any cleaning light: the phone had already done some,
+and a heavier pass ate the words. A clip that won't play chimes and shows
+the number on the radio. To add an opening, add the file and raise `INTROS`.
 Five levels (1 to 5, 10, 20, 50, 100) move by themselves. The road is a
 random path that never touches itself, house numbers climb along it, and
 13 and 30 and their like never share a street with the target. It is drawn on

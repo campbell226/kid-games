@@ -340,8 +340,6 @@ var AdultGate = (function () {
       <p id="lvNote"></p>
     </div>
     <div class="row">
-      <button type="button" class="tg" id="swTts" role="switch"><span class="lb">Device voice for 21 to 100</span><span class="tgs"><i></i></span><span class="tw"></span></button>
-      <p>1 to 20 are recordings. With this off, bigger numbers chime and show on the radio.</p>
       <button type="button" class="tg" id="swSiren" role="switch"><span class="lb">Siren sound</span><span class="tgs"><i></i></span><span class="tw"></span></button>
     </div>
     <button type="button" id="again" class="wide">Start again from 1 to 5</button>
@@ -373,11 +371,11 @@ var AdultGate = (function () {
   // What is remembered: the level, and the parent's settings.
   // ------------------------------------------------------------------
   var KEY = 'ambulance-man';
-  var CFG = { lvl: 1, good: 0, stuck: 0, fix: 0, tts: true, siren: true };
+  var CFG = { lvl: 1, good: 0, stuck: 0, fix: 0, siren: true };
   try {
     var old = JSON.parse(localStorage.getItem(KEY) || '{}');
     ['lvl', 'good', 'stuck', 'fix'].forEach(function (k) { if (typeof old[k] === 'number') { CFG[k] = old[k]; } });
-    ['tts', 'siren'].forEach(function (k) { if (typeof old[k] === 'boolean') { CFG[k] = old[k]; } });
+    if (typeof old.siren === 'boolean') { CFG.siren = old.siren; }
     CFG.lvl = clamp(Math.round(CFG.lvl), 1, 5); CFG.fix = clamp(Math.round(CFG.fix), 0, 5);
   } catch (e) { /* a fresh start */ }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) { /* private window */ } }
@@ -499,97 +497,75 @@ var AdultGate = (function () {
   }
 
   // ------------------------------------------------------------------
-  // The dispatcher. 1 to 20 are the Post a Number recordings, copied into
-  // sounds/. Above that it is the device's voice. Anything that will not
-  // speak chimes instead, and the number goes up on the radio.
+  // The dispatcher: Dad's recordings, 1 to 100 and a handful of openings
+  // ("Quick! Get to...") that run straight into a number. Three players
+  // take turns at all of them, since a phone only lets a player speak
+  // once a finger has started it. Anything that will not play chimes
+  // instead, and the number goes up on the radio.
   // ------------------------------------------------------------------
-  var CLIPS = {}, unlocked = false, voice = null, sayId = 0, nowClip = null, talking = false;
-  function clipFor(n) {
-    var a = CLIPS[n];
-    if (!a) {
-      a = CLIPS[n] = new window.Audio('sounds/' + n + '.mp3');
-      a.preload = 'auto';
-      a.addEventListener('error', function () { a.broken = true; });
+  var INTROS = 6, introBag = [], nextIntro = 1;
+  var VOX = { intro: new window.Audio(), call: new window.Audio(), house: new window.Audio() };
+  var unlocked = false, sayId = 0, nowClip = null, talking = false;
+  function load(a, name) {
+    if (a.file === name) { return; }
+    a.file = name; a.preload = 'auto'; a.src = 'sounds/' + name + '.mp3';
+  }
+  function drawIntro() {
+    if (!introBag.length) {
+      for (var i = 1; i <= INTROS; i++) { introBag.push(i); }
+      shuffle(introBag);
+      if (introBag[INTROS - 1] === nextIntro) { introBag.reverse(); }     // never the same twice running
     }
-    return a;
+    nextIntro = introBag.pop();
   }
   function unlock() {
     initAudio();
     if (unlocked) { return; }
     unlocked = true;
-    for (var n = 1; n <= 20; n++) {
-      (function (a) {
-        var p;
-        a.muted = true;
-        try { p = a.play(); } catch (e) { a.muted = false; return; }
-        function done() {
-          if (nowClip !== a) { a.pause(); try { a.currentTime = 0; } catch (e) { /* not loaded */ } }
-          a.muted = false;
-        }
-        if (p && p.then) { p.then(done, function () { a.muted = false; }); } else { done(); }
-      })(clipFor(n));
-    }
-    if (hasVoice()) {
-      try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* chime then */ }
-    }
-  }
-  function hasVoice() { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }
-  function pickVoice() {
-    try {
-      var vs = speechSynthesis.getVoices();
-      voice = vs.filter(function (v) { return /^en[-_]GB/i.test(v.lang); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
-    } catch (e) { /* default voice */ }
+    Object.keys(VOX).forEach(function (k) {
+      var a = VOX[k], p;
+      function done() {
+        if (nowClip !== a) { a.pause(); try { a.currentTime = 0; } catch (e) { /* not loaded */ } }
+        a.muted = false;
+      }
+      a.muted = true;
+      try { p = a.play(); } catch (e) { a.muted = false; return; }
+      if (p && p.then) { p.then(done, function () { a.muted = false; }); } else { done(); }
+    });
   }
   function setTalk(on) { talking = on; $('radio').classList.toggle('talk', on); }
   function hush() {
     sayId++;
-    if (nowClip) { try { nowClip.pause(); nowClip.currentTime = 0; } catch (e) { /* fine */ } nowClip = null; }
-    try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); } } catch (e) { /* fine */ }
+    if (nowClip) { try { nowClip.pause(); } catch (e) { /* fine */ } nowClip = null; }
     setTalk(false);
   }
-  // who: 'call' moves the dispatcher's mouth and, if there is no voice,
-  // puts the number on the radio. 'house' is a house saying its own.
-  function say(n, who) {
+  // Play one clip, then call ok or no, exactly once, unless hushed first.
+  function clip(a, name, ok, no) {
+    var id = sayId, over = false, p;
+    function finish(fn) { if (!over && id === sayId) { over = true; nowClip = null; fn(); } }
+    load(a, name);
+    nowClip = a; a.muted = false;
+    a.onended = function () { finish(ok); };
+    a.onerror = function () { finish(no); };
+    if (a.error) { a.file = null; finish(no); return; }
+    try { a.currentTime = 0; } catch (e) { /* from wherever */ }
+    try { p = a.play(); } catch (e) { finish(no); return; }
+    if (p && p.catch) { p.catch(function () { finish(no); }); }
+    setTimeout(function () { finish(a.currentTime > 0.3 ? ok : no); }, 5000);
+  }
+  // who: 'call' is the dispatcher, 'house' is a house saying its own.
+  function say(n, who, intro) {
     hush();
-    var id = sayId, over = false;
-    var end = function () { if (!over && id === sayId) { over = true; nowClip = null; setTalk(false); } };
-    var fail = function () {
-      if (over || id !== sayId) { return; }
-      over = true; nowClip = null; chime(n);
+    if (who === 'call') { setTalk(true); } else { talking = true; }
+    function end() { setTalk(false); }
+    function fail() {
+      var id = sayId;
+      chime(n);
       if (who === 'call') { showNeed(); }
       setTimeout(function () { if (id === sayId) { setTalk(false); } }, 600);
-    };
-    if (who === 'call') { setTalk(true); } else { talking = true; }
-    if (n <= 20) {
-      var a = clipFor(n), p;
-      if (a.broken) { speak(n, id, end, fail); return; }
-      nowClip = a; a.muted = false; a.onended = end;
-      try { a.currentTime = 0; } catch (e) { /* from wherever */ }
-      try { p = a.play(); } catch (e) { speak(n, id, end, fail); return; }
-      if (p && p.catch) { p.catch(function () { if (id === sayId) { nowClip = null; speak(n, id, end, fail); } }); }
-      setTimeout(end, 4000);
-    } else { speak(n, id, end, fail); }
-  }
-  function speak(n, id, end, fail) {
-    if (!CFG.tts || !hasVoice()) { fail(); return; }
-    // a breath after cancel(), or Chrome drops the next utterance
-    setTimeout(function () {
-      if (id !== sayId) { return; }
-      try {
-        var u = new SpeechSynthesisUtterance(String(n)), started = false;
-        u.lang = 'en-GB'; u.rate = 0.85;
-        if (!voice) { pickVoice(); }
-        if (voice) { u.voice = voice; }
-        u.onstart = function () { started = true; };
-        u.onend = end; u.onerror = fail;
-        say.keep = u;                      // or Chrome may collect it mid-word
-        speechSynthesis.speak(u);
-        // some browsers never send 'start', so ask whether it is speaking
-        // too; one that claims to be but never finishes has failed as well
-        setTimeout(function () { if (!started && !speechSynthesis.speaking) { fail(); } }, 3000);
-        setTimeout(function () { if (started) { end(); } else { fail(); } }, 7000);
-      } catch (e) { fail(); }
-    }, 70);
+    }
+    function number() { clip(VOX[who], String(n), end, fail); }
+    if (intro) { clip(VOX.intro, 'intro-' + nextIntro, number, number); } else { number(); }
   }
 
   // ------------------------------------------------------------------
@@ -1011,6 +987,7 @@ var AdultGate = (function () {
   var iris = { r: 1, want: 1 }, cam = { z: 1, x: 0, y: 0, on: null, k: 0 }, patient = null, resident = null, lastCall = -9;
 
   function* tween(d, fn) { var t = 0; while (t < d) { t += yield; fn(Math.min(1, t / d)); } }
+  function* quiet(min, max) { var t = 0; while (t < min || (talking && t < max)) { t += yield; } }
   function* wait(d) { var t = 0; while (t < d) { t += yield; } }
   function* walkTo(p, x, y, speed) {
     p.tx = x; p.ty = y; p.walking = true;               // kept on the person so a rotation can swap them
@@ -1059,18 +1036,19 @@ var AdultGate = (function () {
     phase = 'arrive'; syncNeed();
     iris.want = 1; yield* wait(0.8);
     phase = 'listen'; S.idle = 0;
-    yield* call();
+    yield* call(true);
   }
-  function* call() {
+  // the opening comes with the first call only: a repeat is just the number
+  function* call(first) {
     lastCall = clock; SFX.radio(); yield* wait(0.5);
-    if (phase === 'listen') { say(S.target, 'call'); }
+    if (phase === 'listen') { say(S.target, 'call', first); }
   }
 
   function* wrongHouse(h) {
     h.bump = 1; hush(); SFX.no();
     resident = someone(null); resident.no = true; resident.wave = true; resident.size = 1.25;
     resident.home = h; resident.want = 1;
-    yield* wait(0.45); say(h.n, 'house'); yield* wait(1.5);
+    yield* wait(0.45); say(h.n, 'house'); yield* quiet(1.5, 3);
     resident.want = 0; yield* wait(0.3); resident = null;
     if (S.wrong >= 2 && S.hint < 1) { S.hint = 1; } else if (S.wrong >= 4) { S.hint = 2; }
     syncNeed(); S.idle = 0;
@@ -1080,7 +1058,7 @@ var AdultGate = (function () {
   function* rescue(h) {
     var i, p;                 // i, p: spots on the road
     phase = 'go'; syncNeed(); hush(); SFX.yes(); h.bump = 1;
-    yield* wait(0.35); say(h.n, 'house'); yield* wait(0.95);
+    yield* wait(0.35); say(h.n, 'house'); yield* quiet(0.95, 3);
     phase = 'drive'; siren();
     yield* driveTo(h.stop);
     engineOff(); phase = 'scene';
@@ -1147,6 +1125,7 @@ var AdultGate = (function () {
     actors = []; bits = []; aside = null; resident = null; patient = null; medic.k = medic.want = 0; medic.wave = medic.walking = false;
     cam.on = null; cam.k = 0; hospBump = 0;
     build();
+    drawIntro(); load(VOX.intro, 'intro-' + nextIntro); load(VOX.call, String(S.target)); load(VOX.house, String(S.target));
   }
   function newStreet() { hush(); engineOff(); sirenOff(); layStreet(); iris.r = 0; main = open(); main.next(); }
 
@@ -1264,7 +1243,7 @@ var AdultGate = (function () {
   function syncPanel() {
     Array.prototype.forEach.call($('segLevel').children, function (b) { b.setAttribute('aria-pressed', String(+b.dataset.l === CFG.fix)); });
     $('lvNote').textContent = 'Auto moves up after four right first time, and eases back after two that needed the glowing house. Now on 1 to ' + LEVELS[CFG.lvl].max + '.';
-    [['swTts', CFG.tts], ['swSiren', CFG.siren]].forEach(function (q) { $(q[0]).setAttribute('aria-checked', String(q[1])); $(q[0]).querySelector('.tw').textContent = q[1] ? 'On' : 'Off'; });
+    [['swSiren', CFG.siren]].forEach(function (q) { $(q[0]).setAttribute('aria-checked', String(q[1])); $(q[0]).querySelector('.tw').textContent = q[1] ? 'On' : 'Off'; });
     $('again').className = 'wide' + (sure ? ' sure' : ''); $('again').textContent = sure ? 'Tap again to go back to 1 to 5' : 'Start again from 1 to 5';
   }
   var openedAt = 0;
@@ -1275,7 +1254,6 @@ var AdultGate = (function () {
   }
   AdultGate.attach(openParent);
   $('segLevel').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { CFG.fix = +b.dataset.l; save(); syncPanel(); } });
-  $('swTts').addEventListener('click', function () { CFG.tts = !CFG.tts; save(); syncPanel(); });
   $('swSiren').addEventListener('click', function () { CFG.siren = !CFG.siren; save(); syncPanel(); });
   $('again').addEventListener('click', function () {
     if (!sure) { sure = 1; syncPanel(); return; }
@@ -1283,8 +1261,6 @@ var AdultGate = (function () {
   });
   $('close').addEventListener('click', closeParent);
   $('parent').addEventListener('click', function (e) { if (e.target === $('parent')) { closeParent(); } });
-
-  if (hasVoice()) { pickVoice(); if (speechSynthesis.addEventListener) { speechSynthesis.addEventListener('voiceschanged', pickVoice); } }
 
   measure(); layStreet();
   requestAnimationFrame(function (t) { last = t; frame(t); });
