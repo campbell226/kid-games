@@ -1040,6 +1040,8 @@ var Players = (function () {
       hiss(0.04, 3200, 'bandpass', 0.12 * v);
     },
     crash: function () { hiss(0.16, 260, 'lowpass', 0.4); tone(95, 0.16, 'sine', 0.3, 0, 50); tone(480 + rnd(200), 0.12, 'square', 0.02, 0.05, 0, 0.004, 1500); },
+    scuffle: function () { hiss(0.3, 380 + rnd(300), 'bandpass', 0.2, 0, 0.8, 0.08); },
+    poof: function () { hiss(0.55, 700, 'lowpass', 0.4, 0, 0.7, 0.03); },
     row: function (i) { tone(SCALE[i % 9], 0.3, 'triangle', 0.2); },
     pop: function (i) { tone(SCALE[i % 9] * (1 + Math.floor(i / 9) * 0.12), 0.14, 'sine', 0.22); },
     paper: function () { hiss(0.16, 1800, 'bandpass', 0.12, 0, 0.8, 0.05); },
@@ -1155,12 +1157,29 @@ var Players = (function () {
     function byPlace(p, q) { return wide ? (p.x - q.x) || (p.y - q.y) : (p.y - q.y) || (p.x - q.x); }
     var ps = cells(P, g1, n, K * 2.7, K * 1.05).sort(byPlace), qs = cells(Q, g2, S, K * 0.95, K * 0.9).sort(byPlace);
     [0, 1].forEach(function (s) {
-      var men = G.units.filter(function (u) { return u.s === s; }).sort(function (p, q) { return byPlace(p.f, q.f); }), spare = [], go;
+      var men = G.units.filter(function (u) { return u.s === s; }), spare = [], go;
+      if (G.dealt) {
+        // already paired off: turning the screen moves them but never re-pairs them
+        men.filter(function (u) { return u.pair < 0; }).forEach(function (u, i) { u.p = qs[i]; });
+        men.forEach(function (u) { if (u.pair >= 0) { u.p = { x: ps[u.pair].x + (s ? 1 : -1) * K * 0.4, y: ps[u.pair].y }; } });
+        return;
+      }
+      men.sort(function (p, q) { return byPlace(p.f, q.f); });
       if (s === big) { spare = s === 0 ? men.slice(0, S) : men.slice(n); }
       go = men.filter(function (u) { return spare.indexOf(u) < 0; });
       spare.forEach(function (u, i) { u.pair = -1; u.p = qs[i]; });
       go.forEach(function (u, i) { u.pair = i; u.p = { x: ps[i].x + (s ? 1 : -1) * K * 0.4, y: ps[i].y }; });
     });
+    G.dealt = true; G.S = [0, 1].map(function (q) { return sheet(army(G.keys[q]), K); });
+    // The cloud is centred on the fighting. depth[i] is how far out pair i
+    // is, and they are settled from the outside in.
+    var C = { x: 0, y: 0, ex: 1, ey: 1 }, xs = ps.map(function (p) { return p.x; }), ys = ps.map(function (p) { return p.y; });
+    C.x = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2; C.y = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2;
+    C.ex = Math.max(1, Math.max.apply(null, xs) - C.x); C.ey = Math.max(1, Math.max.apply(null, ys) - C.y);
+    C.depth = ps.map(function (p) { return Math.pow(Math.pow(Math.abs(p.x - C.x) / C.ex, 4) + Math.pow(Math.abs(p.y - C.y) / C.ey, 4), 0.25); });
+    G.cloud = C;
+    var done = (G.fall || []).slice(0, G.down || 0), left = ps.map(function (p, i) { return i; }).filter(function (i) { return done.indexOf(i) < 0; });
+    G.fall = done.concat(shuffle(left).sort(function (a, b) { return C.depth[b] - C.depth[a]; }));
   }
   function snap() {
     var late = G.st === 'charge' || G.st === 'melee' || G.st === 'tell' || G.st === 'win';
@@ -1250,21 +1269,19 @@ var Players = (function () {
   }
 
   function muster() {
-    var s, i, r, K;
-    G.units = [];
+    var s, i, r;
+    G.units = []; G.dealt = false; G.fall = []; G.down = 0; G.R = 1; G.puffed = 0;
     for (s = 0; s < 2; s++) { for (i = 0; i < G.n[s]; i++) { G.units.push({ s: s, i: i, row: Math.floor(i / G.sums[s][1]), st: 'hide', t: 0, ph: Math.random() * 6, face: s ? -1 : 1, x: 0, y: 0, a: 1 }); } }
-    layout(); K = G.K;
-    G.S = [0, 1].map(function (q) { return sheet(army(G.keys[q]), K); });
+    layout();
     // Rows come on one after another, and the count climbs a row at a time.
     G.rows = []; r = 0.1;
     for (s = 0; s < 2; s++) {
-      var gap = Math.min(0.55, 2.4 / G.sums[s][0]);
+      var gap = Math.min(0.5, 2.1 / G.sums[s][0]);
       for (i = 0; i < G.sums[s][0]; i++) { G.rows.push({ s: s, row: i, at: r }); r += gap; }
       r += 0.35;
     }
     G.marchEnd = r + 0.9;
-    G.fall = shuffle(G.units.filter(function (u) { return u.s === 0 && u.pair >= 0; }).map(function (u) { return u.pair; }));
-    var n = G.fall.length; G.fightT = n <= 7 ? n * 0.85 : Math.min(8.2, 5.2 + n * 0.045); G.down = 0;
+    var n = G.fall.length; G.fightT = n <= 6 ? 0.8 + n * 0.55 : Math.min(6, 3.8 + n * 0.035);
   }
   function walk(u, to, d) { u.fx = u.x; u.fy = u.y; u.to = to; u.d = d; u.t = 0; u.st = 'walk'; }
   function pairOf(i) { return G.units.filter(function (u) { return u.pair === i; }); }
@@ -1273,9 +1290,8 @@ var Players = (function () {
     for (i = 0; i < 4 && G.bits.length < 90; i++) { G.bits.push({ k: 0, x: x, y: y, vx: (Math.random() - 0.5) * G.K * 4, vy: -Math.random() * G.K * 3, t: 0, d: 0.35, c: GOLD }); }
   }
 
-  // Dust: soft puffs kicked up by running feet, falling men and the scrum.
-  // One picture stamped at different sizes, never more than 130 at once, and
-  // none at all with reduced motion.
+  // Dust: the soft puffs left hanging when the fight cloud bursts. One
+  // picture stamped at different sizes, and none with reduced motion.
   var PUFF = document.createElement('canvas');
   (function () {
     var c, g; PUFF.width = PUFF.height = 64; c = PUFF.getContext('2d');
@@ -1290,15 +1306,66 @@ var Players = (function () {
       G.dust.push({ puff: 1, x: x + (Math.random() - 0.5) * K * 0.5, y: y + Math.random() * K * 0.1, z: 0, vx: (push || 0) * K + (Math.random() - 0.5) * K * 0.9, vz: K * (0.15 + Math.random() * 0.4), r: K * size * (0.7 + Math.random() * 0.6), t: 0, d: 0.7 + Math.random() * 0.7 });
     }
   }
+  // The fight cloud. Everyone still fighting is inside it and not drawn at
+  // all; arms and boots poke out round the rim; and it draws in as pairs are
+  // settled, so the beaten are only ever seen at its edge.
+  function cloudSize() {
+    var k = 0, C = G.cloud, K = G.K;
+    if (G.st === 'charge') { k = ease((G.t - 0.7) / 0.75); } else if (G.st === 'melee') { k = G.puffed ? 1 - G.puffed / 0.3 : 1; }
+    if (k <= 0) { return null; }
+    return { x: C.x, y: C.y - K * 0.42, a: (C.ex * G.R + K * 0.78) * k, b: (C.ey * G.R + K * 0.6) * k };
+  }
+  function drawCloud(c, now) {
+    var Z = cloudSize(), K = G.K, i, n, a, p, f, sz, q, slot, pts = [], t = RM ? 0 : now, kinds, m;
+    if (!Z) { return; }
+    function rim(ang) { var x = Math.cos(ang), y = Math.sin(ang), d = Math.pow(x * x * x * x + y * y * y * y, -0.25); return { x: Z.x + x * d * Z.a, y: Z.y + y * d * Z.b }; }
+    function hash(v) { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); }
+    m = Math.min(Z.a, Z.b);
+    if (!RM && G.st === 'melee') {
+      sz = Math.max(K * 1.3, 64) / 100;
+      for (i = 0; i < 9; i++) {
+        f = t * 1.9 + i * 0.43; slot = Math.floor(f); f -= slot; q = hash(slot * 9 + i); a = (i + q) / 9 * Math.PI * 2; p = rim(a);
+        q = G.S[(slot + i) % 2]; kinds = [q.arm, q.leg, q.shield, q.arm, q.helm[1]]; n = (slot + i * 2) % 5;
+        c.save(); c.translate(p.x, p.y); c.rotate(a + (n === 1 ? -Math.PI / 2 : Math.PI / 2)); c.scale(sz, sz);
+        c.translate(0, n === 1 ? Math.sin(f * Math.PI) * 32 - 34 : 14 - Math.sin(f * Math.PI) * 52); if (n === 4) { c.translate(0, 80); }
+        c.rotate(Math.sin(t * 13 + i) * 0.25); stamp(c, kinds[n]); c.restore();
+      }
+    }
+    // the rim is a ring of overlapping balls, inked first and then filled
+    q = Math.max(6, Math.min(m * 0.42, Math.max(K * 0.6, 26))); n = clamp(Math.round((Z.a + Z.b) * 3.4 / q / 1.15), 9, 44);
+    for (i = 0; i < n; i++) {
+      p = rim(i / n * Math.PI * 2 + t * 0.35); f = 1 + Math.sin(i * 2.4 + t * 6) * 0.13 + (i % 3) * 0.1;
+      pts.push([p.x + (Z.x - p.x) * q * 0.75 / Math.max(q, Math.hypot(p.x - Z.x, p.y - Z.y)), p.y + (Z.y - p.y) * q * 0.75 / Math.max(q, Math.hypot(p.x - Z.x, p.y - Z.y)), q * f]);
+    }
+    c.fillStyle = INK; c.beginPath(); pts.forEach(function (o) { c.moveTo(o[0] + o[2] + 3.5, o[1]); c.arc(o[0], o[1], o[2] + 3.5, 0, 7); }); c.fill();
+    c.fillStyle = '#e9d6ab'; c.beginPath(); pts.forEach(function (o) { c.moveTo(o[0] + o[2], o[1]); c.arc(o[0], o[1], o[2], 0, 7); }); c.fill();
+    c.beginPath(); pts.forEach(function (o) { c.lineTo(o[0], o[1]); }); c.closePath(); c.fill();
+    // lighter billows and swirls rolling about inside
+    n = clamp(Math.round(Z.a * Z.b / (q * q) * 0.9), 3, 26);
+    for (i = 0; i < n; i++) {
+      a = i * 2.4 + t * (0.5 + (i % 3) * 0.25); f = Math.sqrt((i + 0.5) / n) * 0.74; p = rim(a); p.x = Z.x + (p.x - Z.x) * f; p.y = Z.y + (p.y - Z.y) * f; sz = q * (0.75 + (i % 4) * 0.12);
+      c.fillStyle = i % 2 ? 'rgba(255,246,219,0.75)' : 'rgba(214,188,136,0.6)'; c.beginPath(); c.arc(p.x, p.y, sz, 0, 7); c.fill();
+      if (i % 2 === 0) { c.strokeStyle = 'rgba(122,91,58,0.65)'; c.lineWidth = Math.max(2, q * 0.09); c.lineCap = 'round'; c.beginPath(); c.arc(p.x, p.y, sz * 0.62, a * 2, a * 2 + 3.6); c.stroke(); }
+    }
+    if (!RM && G.st === 'melee') {
+      for (i = 0; i < 4; i++) {
+        f = t * 2.6 + i * 0.25; slot = Math.floor(f); f -= slot; p = rim(hash(slot * 5 + i) * 6.28); a = 0.25 + hash(slot * 3 + i) * 0.6;
+        sz = Math.min(q * 1.1, m * 0.5) * Math.sin(f * Math.PI); burst(c, Z.x + (p.x - Z.x) * a, Z.y + (p.y - Z.y) * a, sz * 1.25, 8, 0.5, INK, slot); burst(c, Z.x + (p.x - Z.x) * a, Z.y + (p.y - Z.y) * a, sz, 8, 0.5, i % 2 ? GOLD : '#fff3c4', slot);
+      }
+    }
+  }
   function drawPuff(c, p) {
     var k = p.t / p.d, r = p.r * (0.5 + k * 1.1);
     c.globalAlpha = Math.min(1, k * 8) * (1 - k) * 0.85; c.drawImage(PUFF, p.x - r, p.y - p.z - r * 1.3, r * 2, r * 2); c.globalAlpha = 1;
   }
 
   // ---- the clock ----
-  var TELL = 1.3;
+  // PACE hurries everything from the choice to the cheering. TELL is how
+  // long each side's sum has to itself at the end.
+  var PACE = 1.2, TELL = 1.3;
   function update(dt) {
     var i, u, ch, n, K = G.K, win;
+    if (G.st !== 'choose') { dt *= PACE; }
     G.t += dt;
     G.pop[0] = Math.max(0, G.pop[0] - dt * 4); G.pop[1] = Math.max(0, G.pop[1] - dt * 4);
     if (G.st === 'cheer' && G.t > 1.5) { muster(); set('march'); }
@@ -1325,12 +1392,17 @@ var Players = (function () {
       while (G.down < n && G.t > 0.7 + (n > 1 ? G.fightT * G.down / (n - 1) : 0)) {
         ch = pairOf(G.fall[G.down]); G.down++;
         ch.forEach(function (v) { v.st = 'fall'; v.t = 0; G.shown[v.s]--; G.pop[v.s] = 0.6; });
-        if (ch.length === 2) { spark((ch[0].x + ch[1].x) / 2, ch[0].y - K * 0.6); }
-        ch.forEach(function (v) { dust(v.x - v.face * K * 0.5, v.y, G.fall.length > 30 ? 4 : 8, 0.44, -v.face * 0.5); });
-        SND.clank(1); SND.crash();
+                SND.clank(1); SND.crash();
       }
-      if (G.down < n && !RM && Math.random() < dt * 5) { SND.clank(0.4); }
-      if (G.down >= n && G.t > 0.7 + G.fightT + 1.3) {
+      if (G.down < n) {
+        if (Math.random() < dt * 8) { SND.clank(0.5); }
+        if (Math.random() < dt * 3) { SND.scuffle(); }
+        G.R += (G.cloud.depth[G.fall[G.down]] - G.R) * Math.min(1, dt * 8);
+      } else {
+        if (!G.puffed) { dust(G.cloud.x, G.cloud.y, 26, 0.9, 0); SND.poof(); }
+        G.puffed += dt;
+      }
+      if (G.down >= n && G.t > 0.7 + G.fightT + 1) {
         G.win = G.n[0] > G.n[1] ? 0 : 1; set('tell');
       }
     } else if (G.st === 'tell') {
@@ -1356,8 +1428,6 @@ var Players = (function () {
     }
     for (i = 0; i < G.units.length; i++) {
       u = G.units[i]; u.t += dt;
-      if (u.st === 'walk' && Math.random() < dt * (G.st === 'charge' ? 260 : 60) / Math.max(12, G.units.length)) { dust(u.x - u.face * K * 0.15, u.y, 1, G.st === 'charge' ? 0.5 : 0.24, -u.face * 0.4); }
-      if (u.st === 'spar' && Math.random() < dt * 80 / Math.max(12, G.units.length)) { dust(u.x, u.y, 1, 0.42, 0); }
       if (u.st === 'walk') {
         n = ease(u.t / u.d);
         if (RM) { u.a = u.t < u.d / 2 ? (u.fx === u.to.x ? 0 : 1 - u.t / u.d * 2) : u.t / u.d * 2 - 1; if (u.t >= u.d / 2) { u.x = u.to.x; u.y = u.to.y; } }
@@ -1371,10 +1441,9 @@ var Players = (function () {
 
   // ---- drawing ----
   function pose(u, now) {
-    var o = { x: u.x, y: u.y, face: u.face, a: u.a < 1 ? clamp(u.a, 0, 1) : undefined, arm: 0.35 }, K = G.K, k, q = now * 1 + u.ph;
+    var o = { x: u.x, y: u.y, face: u.face, a: u.a < 1 ? clamp(u.a, 0, 1) : undefined, arm: 0.35 }, K = G.K, k, f, q = now * 1 + u.ph;
     if (u.st === 'walk' && !RM) { k = Math.sin((u.t * 17) + (u.i % 2) * 3.14); o.legs = k * 0.6; o.lift = Math.abs(k) * 0.05; o.lean = 0.06; if (G.st === 'charge') { o.arm = 0.9; o.lean = 0.16; } }
     else if (u.st === 'stand') { o.lift = 0; o.arm = 0.3 + (RM ? 0 : Math.sin(q * 2) * 0.05); }
-    else if (u.st === 'spar') { if (!RM) { k = Math.sin(q * 9); o.arm = 0.75 + k * 0.6; o.lean = k * 0.05; o.x += u.face * k * K * 0.03; o.legs = 0.25; } else { o.arm = 0.9; } }
     else if (u.st === 'watch') { if (!RM) { k = Math.max(0, Math.sin(q * 5)); o.lift = k * 0.06; o.arm = 0.1 + k * 0.4; } }
     else if (u.st === 'fall') {
       if (RM) { o.lean = -1.5 * ease(u.t / 0.75); o.eyes = 1; }
@@ -1384,6 +1453,7 @@ var Players = (function () {
         o.lean = k < 1 ? -1.5 * k * k : -1.5 + Math.abs(Math.sin((k - 1) * 7)) * 0.22 * Math.max(0, 1.5 - k); o.legs = Math.min(1, k) * 0.7;
         o.lift = k < 1 ? Math.sin(k * Math.PI) * 0.16 : 0; o.x += u.face * Math.min(1, k) * K * 0.22;
       }
+      if (!RM) { k = 1 - ease(u.t / 0.5); f = Math.hypot(G.cloud.x - u.x, G.cloud.y - u.y); f = f > 1 ? Math.min(f, K * 1.5) / f * k : 0; o.x += (G.cloud.x - u.x) * f; o.y += (G.cloud.y - u.y) * f; }
     } else if (u.st === 'down') { o.lean = -1.5; o.eyes = 1; o.arm = -1.4; if (!RM) { o.x += u.face * K * 0.22; o.legs = 0.7 * Math.max(0, 1 - u.t * 1.5) + 0.12; } }
     else if (u.st === 'sit') {
       k = ease(u.t / 0.5); o.eyes = k > 0.5 ? 2 : 1; o.lean = -1.5 * (1 - k); o.sit = k; o.wave = k > 0.5; if (!RM) { o.x += u.face * K * (0.22 - k * 0.27); }
@@ -1470,7 +1540,7 @@ var Players = (function () {
     var c = cx, K = G.K, i, u, us, k, w, h, x, y, f, hb;
     c.drawImage(bg, 0, 0, W, H);
     if (G.st === 'choose' || G.st === 'cheer') { captain(0, now); captain(1, now); return; }
-    us = G.units.filter(function (v) { return v.st !== 'hide'; }).concat(G.dust).sort(function (a, b) { return a.y - b.y; });
+    us = G.units.filter(function (v) { return v.st !== 'hide' && v.st !== 'spar'; }).concat(G.dust).sort(function (a, b) { return a.y - b.y; });
     for (i = 0; i < us.length; i++) { if (us[i].puff) { drawPuff(c, us[i]); } else { knight(c, G.S[us[i].s], K, pose(us[i], now)); } }
     if (!RM) {
       for (i = 0; i < us.length; i++) {
@@ -1479,7 +1549,7 @@ var Players = (function () {
       }
       G.bits.forEach(function (b) { star(c, b.x, b.y, K * 0.07); });
     }
-    plaque(0); plaque(1);
+    drawCloud(c, now); plaque(0); plaque(1);
     if (G.st === 'tell' || (G.st === 'win' && G.t < 0.35)) { tellSum(0); tellSum(1); }
     if (G.fly) {
       f = G.fly.t; h = Math.min(H * 0.46, W * 0.62); w = h * 0.68; x = W / 2; y = H * 0.24; k = 1;

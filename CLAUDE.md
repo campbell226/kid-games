@@ -167,7 +167,11 @@ played two dozen battles without feeling it get harder.) After level 1 the two
 sums never share a table, unless the parent panel leaves only one. Before the
 cheering, each side's whole sum and answer is shown. The peek button lays a sum out as rows
 of shields that can be touched to count. Each pair of knights has its own
-patch of grass, worked out in `layout()`, so nobody walks over the fallen.
+patch of grass, worked out in `layout()`, so nobody walks over the fallen. The
+fighting itself is hidden, at her request, in one big cartoon dust cloud
+(`drawCloud()`): pairs are settled from the outside in and the cloud shrinks
+after them, so the beaten only ever appear at its rim. `PACE` speeds up
+everything from the choice to the cheering.
 Six real armies (`ARMIES`) plus one the child designs, stored as
 `own:colour,colour,pattern,beast`, by position in `TINCT`, `PATTERNS` and
 `CREST`: add to the ends of those lists, never reorder them, or saved shields
