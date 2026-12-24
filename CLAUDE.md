@@ -165,9 +165,12 @@ colours, is random, so the heraldry gives nothing away. Ten levels
 one takes one and a half, with a level every two points, so 18 right in a row
 reaches the top and guessing goes nowhere. (The first version crept, and she
 played two dozen battles without feeling it get harder.) After level 1 the two
-sums never share a table, unless the parent panel leaves only one. Before the
-cheering, each side's whole sum and answer is shown. The peek button lays a sum out as rows
-of shields that can be touched to count. Each pair of knights has its own
+sums never share a table, unless the parent panel leaves only one. At the end
+only the winners' whole sum is shown big (`TELL`), then it hangs on the castle,
+which has come close (`castleMade()`, `near()`). The knights who had nobody to
+fight run in at the gate (`sendHome()`) and cheer from the wall; everyone who
+fought stays on the field, beside a small sign with the losers' sum. The peek
+button lays a sum out as rows of shields that can be touched to count. Each pair of knights has its own
 patch of grass, worked out in `layout()`, so nobody walks over the fallen. The
 fighting itself is hidden, at her request, in one big cartoon dust cloud
 (`drawCloud()`): pairs are settled from the outside in and the cloud shrinks

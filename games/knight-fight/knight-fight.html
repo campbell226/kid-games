@@ -65,6 +65,7 @@
   @media (prefers-reduced-motion: reduce) {
     #go, #hallB.got { animation: none; }
   }
+  body.cheering > button[aria-label="Full screen"] { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -1041,6 +1042,7 @@ var Players = (function () {
     },
     crash: function () { hiss(0.16, 260, 'lowpass', 0.4); tone(95, 0.16, 'sine', 0.3, 0, 50); tone(480 + rnd(200), 0.12, 'square', 0.02, 0.05, 0, 0.004, 1500); },
     scuffle: function () { hiss(0.3, 380 + rnd(300), 'bandpass', 0.2, 0, 0.8, 0.08); },
+    puff: function () { hiss(0.3, 1400, 'bandpass', 0.12, 0, 0.6, 0.01); },
     poof: function () { hiss(0.55, 700, 'lowpass', 0.4, 0, 0.7, 0.03); },
     row: function (i) { tone(SCALE[i % 9], 0.3, 'triangle', 0.2); },
     pop: function (i) { tone(SCALE[i % 9] * (1 + Math.floor(i / 9) * 0.12), 0.14, 'sine', 0.22); },
@@ -1076,20 +1078,50 @@ var Players = (function () {
     c.fillStyle = s[4]; c.beginPath(); c.moveTo(0, horizon);
     for (i = 0; i <= 24; i++) { c.lineTo(W * i / 24, horizon - (8 + Math.sin(i * 0.9) * 4 + Math.sin(i * 0.37 + 1) * 5) * u); }
     c.lineTo(W, horizon + 2); c.lineTo(0, horizon + 2); c.fill();
-    // a castle a long way off
-    c.save(); c.translate(W * 0.5, horizon - 1.2 * u); c.scale(u * 0.36, u * 0.36); c.fillStyle = shade('#a9a4b4', G.sky === 1 ? -0.12 : 0);
-    [[-34, 34, 16], [-10, 46, 20], [22, 34, 16]].forEach(function (q) {
-      c.fillRect(q[0], -q[1], q[2], q[1] + 4);
-      for (i = 0; i < 3; i++) { c.fillRect(q[0] - 1 + i * (q[2] - 2) / 2.4, -q[1] - 5, q[2] / 4.4, 6); }
-    });
-    c.fillRect(-30, -22, 62, 26); c.fillStyle = '#5b5569'; c.beginPath(); c.arc(0, -8, 6, Math.PI, 0); c.lineTo(6, 4); c.lineTo(-6, 4); c.fill();
-    c.fillStyle = RED; c.beginPath(); c.moveTo(0, -66); c.lineTo(14, -61); c.lineTo(0, -56); c.fill(); c.fillRect(-1, -66, 2, 18); c.restore();
     g = c.createLinearGradient(0, horizon, 0, H); g.addColorStop(0, s[2]); g.addColorStop(1, s[3]); c.fillStyle = g; c.fillRect(0, horizon, W, H - horizon);
     for (i = 0; i < 70; i++) {
       x = r() * W; y = horizon + 8 + r() * (H - horizon - 10); g = (0.5 + (y - horizon) / (H - horizon)) * u;
       c.strokeStyle = r() > 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.1)'; c.lineWidth = Math.max(1, 0.45 * g); c.lineCap = 'round';
       c.beginPath(); c.moveTo(x - g, y - g * 1.4); c.lineTo(x, y); c.lineTo(x + g * 0.3, y - g * 1.9); c.moveTo(x, y); c.lineTo(x + g * 1.4, y - g * 1.2); c.stroke();
     }
+  }
+
+  // The castle. Far off during the battle; at the end it comes close and the
+  // knights who had nobody to fight go in and cheer from the wall. Units are
+  // tenths of a storey: the wall is 60 high, hw is half its length. It is in
+  // two layers so that men can stand between them, behind the battlements.
+  var CA = null;
+  function castleMade() {
+    var base = horizon + H * (wide ? 0.07 : 0.05), sc = (base - (wide ? 6 : TOP - 4)) / 112, hw = clamp(W * (wide ? 0.27 : 0.46) / sc - 34, 60, 135), stone = '#b4aebd', dark = '#978fa3';
+    function layer(fn) {
+      var v = document.createElement('canvas'), c, k = sc * DPR; v.width = Math.ceil((hw + 40) * 2 * k); v.height = Math.ceil(124 * k);
+      c = v.getContext('2d'); c.scale(k, k); c.translate(hw + 40, 118); c.lineJoin = 'round'; c.lineWidth = 2; c.strokeStyle = INK; fn(c); return v;
+    }
+    function block(c, x, y, w, h, col) {   // a wall with battlements along its top
+      var n = Math.max(3, Math.round(w / 13)), q = w / (n * 2 - 1), i;
+      c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y);
+      for (i = 0; i < n; i++) { c.lineTo(x + q * i * 2, y); c.lineTo(x + q * i * 2, y - 7); c.lineTo(x + q * (i * 2 + 1), y - 7); c.lineTo(x + q * (i * 2 + 1), y); }
+      c.lineTo(x + w, y + h); c.closePath(); c.fillStyle = col; c.fill(); c.stroke();
+      c.fillStyle = 'rgba(0,0,0,0.09)'; for (i = 0; i < w * h / 230; i++) { c.fillRect(x + 3 + (i * 37) % Math.max(1, w - 13), y + 5 + (i * 23) % Math.max(1, h - 9), 8, 3.5); }
+    }
+    CA = { base: base, sc: sc, hw: hw, back: layer(function (c) {
+      block(c, -20, -92, 40, 92, dark); c.beginPath(); c.moveTo(0, -99); c.lineTo(0, -116); c.stroke(); c.fillStyle = RED; c.beginPath(); c.moveTo(0, -116); c.lineTo(17, -111); c.lineTo(0, -106); c.closePath(); c.fill(); c.stroke();
+    }), front: layer(function (c) {
+      block(c, -hw, -60, hw * 2, 60, stone); block(c, -hw - 30, -80, 32, 80, shade(stone, 0.12)); block(c, hw - 2, -80, 32, 80, shade(stone, 0.12));
+      c.beginPath(); c.moveTo(-12, 0); c.lineTo(-12, -14); c.arc(0, -14, 12, Math.PI, 0); c.lineTo(12, 0); c.closePath(); c.fillStyle = '#4a4154'; c.fill(); c.stroke();
+    }) };
+  }
+  // How near the castle has come, from 0 to 1.
+  function near() { return G.st === 'win' ? 1 : (G.st === 'tell' ? ease(G.t / 0.6) : 0); }
+  function castleAt() { var k = near(); return { x: W / 2, y: horizon + 2 + (CA.base - horizon - 2) * k, s: CA.sc * (0.5 + 0.5 * k) }; }
+  function drawLayer(c, v, Z) { var w = v.width / DPR * Z.s / CA.sc, h = v.height / DPR * Z.s / CA.sc; c.drawImage(v, Z.x - w / 2, Z.y - 118 * Z.s, w, h); }
+  // Places along the wall for n knights, in as many ranks as keep them biggest.
+  function wallSpots(n) {
+    var rows, k, best = { k: 0, rows: 1 }, out = [], i, r, c, m, here;
+    for (rows = 1; rows <= 5; rows++) { k = Math.min(40 / (1 + (rows - 1) * 0.42), CA.hw * 1.9 / Math.ceil(n / rows) / 0.6); if (k > best.k) { best = { k: k, rows: rows }; } }
+    m = Math.ceil(n / best.rows);
+    for (i = 0; i < n; i++) { r = Math.floor(i / m); c = i % m; here = Math.min(m, n - r * m); out.push({ x: (c - (here - 1) / 2) * Math.min(best.k * 0.75, CA.hw * 1.9 / m) + (r % 2 ? best.k * 0.2 : 0), y: -58 - r * best.k * 0.42, r: r }); }
+    return { k: best.k, at: out };
   }
 
   // Which half of the screen belongs to which side.
@@ -1109,7 +1141,7 @@ var Players = (function () {
     DPR = Math.min(window.devicePixelRatio || 1, 2); wide = W > H;
     cv.width = W * DPR; cv.height = H * DPR;
     horizon = wide ? H * 0.34 : Math.max(150, H * 0.2);
-    paintField(); if (G.units.length) { layout(); snap(); }
+    castleMade(); paintField(); if (G.units.length) { layout(); snap(); }
     controls();
   }
   window.addEventListener('resize', resize);
@@ -1183,7 +1215,7 @@ var Players = (function () {
   }
   function snap() {
     var late = G.st === 'charge' || G.st === 'melee' || G.st === 'tell' || G.st === 'win';
-    G.units.forEach(function (u) { var q = late ? u.p : u.f; u.x = q.x; u.y = q.y; if (u.st === 'walk') { u.st = 'stand'; } });
+    G.units.forEach(function (u) { if (u.st === 'run') { u.path = null; } var q = late ? u.p : u.f; u.x = q.x; u.y = q.y; if (u.st === 'walk') { u.st = 'stand'; } });
   }
 
   // ---- a new battle ----
@@ -1218,11 +1250,14 @@ var Players = (function () {
       $('card' + s).hidden = !ch || !(G.peek && G.peek[s]);
       if (!$('card' + s).hidden) { y = F.y + F.h + 8; drawCard(s, R.x + 8, y, R.w - 16, R.y + R.h - 8 - y); }
     });
+    // the full-screen button would sit on the men cheering at the top
+    document.body.classList.toggle('cheering', field && (G.st === 'tell' || G.st === 'win'));
     $('hallB').hidden = !(field && (G.st === 'choose' || G.st === 'win'));
     $('go').hidden = !(field && G.st === 'win' && G.ready);
     if (G.st === 'win') {
-      // the arrow goes at the losers' end, so it never hides the men left standing
-      if (wide) { place('go', G.win ? 18 : W - 114, H - 114); } else { place('go', W / 2 - 48, G.win ? horizon + 10 : H - 114); }
+      // the arrow goes at the winners' end, which has emptied into the castle;
+      // the losers' sum stands at the other
+      if (wide) { place('go', G.win ? W - 114 : 18, H - 114); } else { place('go', W - 114, H - 114); }
     }
     hallControls();
   }
@@ -1281,13 +1316,34 @@ var Players = (function () {
       r += 0.35;
     }
     G.marchEnd = r + 0.9;
-    var n = G.fall.length; G.fightT = n <= 6 ? 0.8 + n * 0.55 : Math.min(6, 3.8 + n * 0.035);
+    var n = G.fall.length; G.fightT = n <= 6 ? 0.3 + n * 0.22 : Math.min(2.5, 1.5 + n * 0.015);
   }
   function walk(u, to, d) { u.fx = u.x; u.fy = u.y; u.to = to; u.d = d; u.t = 0; u.st = 'walk'; }
+  // The way in: along the grass under the wall to the gate, and from the
+  // bottom of a tall screen, up the edge first, round the fallen.
+  function sendHome() {
+    var men = G.units.filter(function (u) { return u.pair < 0; }), S = men.length, road = CA.base + 3, spots = wallSpots(S);
+    men.sort(function (a, b) { return Math.hypot(a.x - W / 2, a.y - road) - Math.hypot(b.x - W / 2, b.y - road); });
+    G.wallK = spots.k; G.homeEnd = 0;
+    men.forEach(function (u, i) {
+      var P = [[u.x, u.y]], e, j, len = 0;
+      if (!wide && G.win === 1) { e = u.x < W / 2 ? G.K * 0.3 : W - G.K * 0.3; P.push([e, u.y - G.K * 0.3], [e, road]); } else { P.push([u.x, road]); }
+      P.push([W / 2, road]);
+      for (j = 1; j < P.length; j++) { len += Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]); }
+      u.path = P; u.len = len; u.st = 'run'; u.t = -(S > 1 ? i / (S - 1) * Math.min(1, S * 0.12) : 0); u.d = clamp(len / (Math.min(W, H) * 1.1), 0.6, 1.3); u.spot = spots.at[i]; u.n = i;
+      G.homeEnd = Math.max(G.homeEnd, u.d - u.t);
+    });
+  }
+  function along(u, k) {
+    var d = clamp(k, 0, 1) * u.len, j, q, P = u.path;
+    for (j = 1; j < P.length; j++) { q = Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]); if (d <= q || j === P.length - 1) { k = q ? Math.min(1, d / q) : 1; return { x: P[j - 1][0] + (P[j][0] - P[j - 1][0]) * k, y: P[j - 1][1] + (P[j][1] - P[j - 1][1]) * k, f: P[j][0] - P[j - 1][0] }; } d -= q; }
+  }
   function pairOf(i) { return G.units.filter(function (u) { return u.pair === i; }); }
-  function spark(x, y) {
-    var i; if (RM) { return; }
-    for (i = 0; i < 4 && G.bits.length < 90; i++) { G.bits.push({ k: 0, x: x, y: y, vx: (Math.random() - 0.5) * G.K * 4, vy: -Math.random() * G.K * 3, t: 0, d: 0.35, c: GOLD }); }
+  function firework() {
+    var x = W / 2 + (Math.random() - 0.5) * W * 0.62, y = horizon * (0.15 + Math.random() * 0.5), i, a, q = Math.min(W, H) * 0.32, col = TINCT[[0, 5, 7, 3, 2][rnd(5)]];
+    if (G.bits.length > 70) { return; }
+    for (i = 0; i < 14; i++) { a = i / 14 * Math.PI * 2; G.bits.push({ x: x, y: y, vx: Math.cos(a) * q, vy: Math.sin(a) * q - q * 0.3, t: 0, d: 0.75, c: col, g: q * 1.6, r: q * 0.045 }); }
+    SND.pop(rnd(9)); SND.puff();
   }
 
   // Dust: the soft puffs left hanging when the fight cloud bursts. One
@@ -1311,7 +1367,7 @@ var Players = (function () {
   // settled, so the beaten are only ever seen at its edge.
   function cloudSize() {
     var k = 0, C = G.cloud, K = G.K;
-    if (G.st === 'charge') { k = ease((G.t - 0.7) / 0.75); } else if (G.st === 'melee') { k = G.puffed ? 1 - G.puffed / 0.3 : 1; }
+    if (G.st === 'charge') { k = ease((G.t - 0.45) / 0.55); } else if (G.st === 'melee') { k = G.puffed ? 1 - G.puffed / 0.3 : 1; }
     if (k <= 0) { return null; }
     return { x: C.x, y: C.y - K * 0.42, a: (C.ex * G.R + K * 0.78) * k, b: (C.ey * G.R + K * 0.6) * k };
   }
@@ -1361,8 +1417,8 @@ var Players = (function () {
 
   // ---- the clock ----
   // PACE hurries everything from the choice to the cheering. TELL is how
-  // long each side's sum has to itself at the end.
-  var PACE = 1.2, TELL = 1.3;
+  // long the winners' sum has the screen before it goes up on the castle.
+  var PACE = 1.2, TELL = 1.7;
   function update(dt) {
     var i, u, ch, n, K = G.K, win;
     if (G.st !== 'choose') { dt *= PACE; }
@@ -1383,13 +1439,13 @@ var Players = (function () {
       });
       if (G.t > G.marchEnd) { set('charge'); SND.charge(); }
     } else if (G.st === 'charge') {
-      if (G.t > 0.45) {
-        once('go', function () { G.units.forEach(function (v) { walk(v, v.p, 1 + Math.random() * 0.35); }); SND.cheer(true); });
+      if (G.t > 0.25) {
+        once('go', function () { G.units.forEach(function (v) { walk(v, v.p, 0.75 + Math.random() * 0.25); }); SND.cheer(true); });
       }
-      if (G.t > 2) { set('melee'); G.units.forEach(function (v) { v.st = v.pair >= 0 ? 'spar' : 'watch'; v.t = 0; v.face = v.s ? -1 : 1; }); }
+      if (G.t > 1.35) { set('melee'); G.units.forEach(function (v) { v.st = v.pair >= 0 ? 'spar' : 'watch'; v.t = 0; v.face = v.s ? -1 : 1; }); }
     } else if (G.st === 'melee') {
       n = G.fall.length;
-      while (G.down < n && G.t > 0.7 + (n > 1 ? G.fightT * G.down / (n - 1) : 0)) {
+      while (G.down < n && G.t > 0.35 + (n > 1 ? G.fightT * G.down / (n - 1) : 0)) {
         ch = pairOf(G.fall[G.down]); G.down++;
         ch.forEach(function (v) { v.st = 'fall'; v.t = 0; G.shown[v.s]--; G.pop[v.s] = 0.6; });
                 SND.clank(1); SND.crash();
@@ -1397,24 +1453,23 @@ var Players = (function () {
       if (G.down < n) {
         if (Math.random() < dt * 8) { SND.clank(0.5); }
         if (Math.random() < dt * 3) { SND.scuffle(); }
-        G.R += (G.cloud.depth[G.fall[G.down]] - G.R) * Math.min(1, dt * 8);
+        G.R += (G.cloud.depth[G.fall[G.down]] - G.R) * Math.min(1, dt * 14);
       } else {
         if (!G.puffed) { dust(G.cloud.x, G.cloud.y, 26, 0.9, 0); SND.poof(); }
         G.puffed += dt;
       }
-      if (G.down >= n && G.t > 0.7 + G.fightT + 1) {
+      if (G.down >= n && G.t > 0.35 + G.fightT + 0.5) {
         G.win = G.n[0] > G.n[1] ? 0 : 1; set('tell');
       }
     } else if (G.st === 'tell') {
-      // each sum and its answer, one side and then the other, then the bigger one shines
-      [0, 1].forEach(function (s) { if (G.t > 0.15 + s * TELL) { once('t' + s, function () { SND.paper(); SND.row(s * 2); SND.row(s * 2 + 2); }); } });
-      if (G.t > TELL * 2 + 0.3) { once('big', function () { SND.hang(); }); }
-      if (G.t > TELL * 2 + 1.9) {
+      // the winners' sum, then home to the castle, a note for each man in
+      if (G.t > 0.1) { once('t', function () { SND.paper(); SND.row(2); SND.row(4); SND.row(6); }); }
+      if (G.t > TELL) { once('home', sendHome); }
+      if (G.t > TELL && G.t > TELL + G.homeEnd + 0.15) {
         win = G.win; G.right = win === G.backed; G.ready = false;
         set('win'); SND.win();
-        G.units.forEach(function (v) { if (v.pair < 0) { v.st = 'cheer'; v.t = 0; } });
         learn(G.right);
-        if (G.right) { D.halls.push(G.keys[win]); G.fly = { key: G.keys[win], t: 0 }; }
+        if (G.right) { D.halls.push(G.keys[win]); G.fly = { key: G.keys[win], t: -0.7 }; }
         save(); controls();
       }
     } else if (G.st === 'win') {
@@ -1422,12 +1477,14 @@ var Players = (function () {
       if (G.t > 0.7) { once('sit', function () { G.units.forEach(function (v) { if (v.st === 'down') { v.st = 'sit'; v.t = -Math.random() * 0.6; } }); }); }
       if (G.fly) {
         G.fly.t += dt;
-        if (G.fly.t > 2.5) { G.fly = null; if (D.halls.length % 12 === 0) { SND.full(); } else { SND.hang(); } $('hallB').classList.remove('got'); void $('hallB').offsetWidth; $('hallB').classList.add('got'); }
+        if (G.fly.t > 2) { G.fly = null; if (D.halls.length % 12 === 0) { SND.full(); } else { SND.hang(); } $('hallB').classList.remove('got'); void $('hallB').offsetWidth; $('hallB').classList.add('got'); }
       }
-      if (G.t > (G.right ? 2.7 : 1.6)) { once('go', function () { G.ready = true; controls(); }); }
+      if (G.t > (G.right ? 2.8 : 1.4)) { once('go', function () { G.ready = true; controls(); }); }
     }
     for (i = 0; i < G.units.length; i++) {
       u = G.units[i]; u.t += dt;
+      if (u.st === 'run' && u.t >= u.d) { u.st = 'top'; u.t = 0; if (u.n < 9 || u.n % 4 === 0) { SND.pop(u.n); } }
+      if (G.st === 'win' && !RM && i === 0 && G.t < 6 && Math.random() < dt * 2.5) { firework(); }
       if (u.st === 'walk') {
         n = ease(u.t / u.d);
         if (RM) { u.a = u.t < u.d / 2 ? (u.fx === u.to.x ? 0 : 1 - u.t / u.d * 2) : u.t / u.d * 2 - 1; if (u.t >= u.d / 2) { u.x = u.to.x; u.y = u.to.y; } }
@@ -1436,7 +1493,7 @@ var Players = (function () {
       } else if (u.st === 'fall' && u.t > 0.75) { u.st = 'down'; u.t = 0; }
     }
     for (i = G.dust.length - 1; i >= 0; i--) { u = G.dust[i]; u.t += dt; u.x += u.vx * dt; u.z += u.vz * dt; u.vx *= 1 - dt * 1.8; if (u.t > u.d) { G.dust.splice(i, 1); } }
-    for (i = G.bits.length - 1; i >= 0; i--) { u = G.bits[i]; u.t += dt; u.x += u.vx * dt; u.y += u.vy * dt; u.vy += K * 12 * dt; if (u.t > u.d) { G.bits.splice(i, 1); } }
+    for (i = G.bits.length - 1; i >= 0; i--) { u = G.bits[i]; u.t += dt; u.x += u.vx * dt; u.y += u.vy * dt; u.vy += (u.g || K * 12) * dt; if (u.t > u.d) { G.bits.splice(i, 1); } }
   }
 
   // ---- drawing ----
@@ -1458,7 +1515,7 @@ var Players = (function () {
     else if (u.st === 'sit') {
       k = ease(u.t / 0.5); o.eyes = k > 0.5 ? 2 : 1; o.lean = -1.5 * (1 - k); o.sit = k; o.wave = k > 0.5; if (!RM) { o.x += u.face * K * (0.22 - k * 0.27); }
       o.arm = o.wave ? (RM ? -0.4 : -0.35 + Math.sin(q * 8) * 0.4) : -1.4 * (1 - k);
-    } else if (u.st === 'cheer') { o.eyes = 2; o.arm = -0.1; if (!RM) { k = Math.abs(Math.sin(q * 5)); o.lift = k * 0.24; o.arm = -0.15 + Math.sin(q * 10) * 0.2; o.legs = k * 0.3; } }
+    } else if (u.st === 'cheer' || u.st === 'top') { o.eyes = 2; o.arm = -0.1; if (!RM) { k = Math.abs(Math.sin(q * 5)); o.lift = k * 0.24; o.arm = -0.15 + Math.sin(q * 10) * 0.2; o.legs = k * 0.3; } }
     return o;
   }
 
@@ -1515,48 +1572,72 @@ var Players = (function () {
     c.restore();
   }
 
-  // A big cloth with the whole sum on it: 4 × 7 = 28.
-  function tellSum(s) {
-    var c = cx, R = half(s), A = army(G.keys[s]), w = Math.min(R.w * 0.9, 620), h = Math.min(w * 0.36, R.h * 0.5), t = G.t - 0.15 - s * TELL, big = G.st === 'win' || G.t > TELL * 2 + 0.3, won = s === G.win, k, a = 1, y;
-    if (G.st === 'win') { t = 9; a = 1 - G.t / 0.35; }
-    if (t <= 0 || a <= 0) { return; }
-    if (RM) { a *= clamp(t * 3, 0, 1); k = 1; } else { k = ease(t / 0.3); }
-    if (big) { if (won) { k *= 1 + (RM ? 0.06 : 0.06 + Math.sin(G.t * 7) * 0.02); } else { k *= 0.86; } }
-    y = R.y + R.h * (wide ? 0.44 : 0.5);
-    c.save(); c.globalAlpha = a; c.translate(R.x + R.w / 2, y); c.scale(k, k);
-    c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.roundRect(-w / 2, -h / 2 + 7, w, h, 18); c.fill();
-    c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 18); c.fillStyle = '#fdf6e3'; c.fill();
+  // A cloth with a whole sum on it: 4 × 7 = 28.
+  function sumCloth(c, s, x, y, w, h, gold) {
+    var A = army(G.keys[s]), R = h * 0.16;
+    c.save(); c.translate(x, y);
+    c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, R); c.fillStyle = '#fdf6e3'; c.fill();
     c.save(); c.clip(); c.fillStyle = A.coat === WHITE ? A.trim : A.coat; c.fillRect(-w / 2, -h / 2, w, h * 0.1); c.fillRect(-w / 2, h * 0.4, w, h * 0.1); c.restore();
-    c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 18); c.lineWidth = big && won ? 9 : 4; c.strokeStyle = big && won ? GOLD : INK; c.stroke();
-    drawShield(c, A, -w * 0.47, -h * 0.26, h * 0.44, h * 0.52);
-    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '800 ' + Math.min(h * 0.5, w * 0.155) + 'px ' + FONT;
-    c.fillText(G.sums[s][0] + ' × ' + G.sums[s][1] + ' = ' + G.n[s], (h * 0.44 + w * 0.03) / 2, 0);
+    c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, R); c.lineWidth = gold ? Math.max(4, h * 0.07) : Math.max(2.5, h * 0.05); c.strokeStyle = gold ? GOLD : INK; c.stroke();
+    drawShield(c, A, -w * 0.47, -h * 0.29, h * 0.48, h * 0.57);
+    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 ' + Math.min(h * 0.62, w * 0.16) + 'px ' + FONT;
+    c.fillText(G.sums[s][0] + ' × ' + G.sums[s][1] + ' = ' + G.n[s], (h * 0.48 + w * 0.03) / 2, h * 0.02);
     c.restore();
+  }
+  // The losers' sum stays on the field, small, on a post at their own end.
+  function lostSign(c) {
+    var s = 1 - G.win, w = clamp(Math.min(W, H) * 0.36, 128, 230), h = w * 0.3, x = wide ? (s ? W - w / 2 - 14 : w / 2 + 14) : w / 2 + 12, y = H - h * 1.35, k = clamp(G.t / 0.3, 0, 1);
+    c.save(); if (G.st === 'tell') { c.globalAlpha = k; }
+    c.lineCap = 'round'; c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.moveTo(x, y); c.lineTo(x, H - 10); c.stroke(); c.lineWidth = 4; c.strokeStyle = '#a0703c'; c.stroke();
+    sumCloth(c, s, x, y, w, h, false); c.restore();
+  }
+  // The winners' sum: alone in the middle first, then hung on the castle.
+  function wonCloth(c) {
+    var w = Math.min(W * 0.88, 640), h = Math.min(w * 0.3, H * 0.3), k = ease((G.t - 0.1) / 0.3), m = G.st === 'win' ? 1 : ease((G.t - TELL) / 0.6), Z = castleAt(), w2 = Math.min(CA.hw * 2 - 8, 200) * Z.s, h2 = 31 * Z.s, x = W / 2, y = H * 0.6;
+    w = Math.min(w, h * 4); w2 = Math.min(w2, h2 * 6);
+    if (G.st === 'tell' && k <= 0) { return; }
+    c.save();
+    if (RM) { c.globalAlpha = G.st === 'win' ? 1 : (m > 0 ? Math.abs(m * 2 - 1) : k); m = m > 0.5 ? 1 : 0; } else if (m === 0) { w *= k; h *= k; }
+    sumCloth(c, G.win, x, y + (Z.y - 43 * Z.s - y) * m, w + (w2 - w) * m, h + (h2 - h) * m, true); c.restore();
+  }
+  function party(c, now) {
+    var Z = castleAt(), men = G.units.filter(function (u) { return u.st === 'top'; }).sort(function (a, b) { return b.spot.r - a.spot.r; }), k = G.wallK * Z.s;
+    drawLayer(c, CA.back, Z);
+    men.forEach(function (u) { var o = pose(u, now); o.x = Z.x + u.spot.x * Z.s; o.y = Z.y + u.spot.y * Z.s + (RM ? 0 : (1 - ease(u.t / 0.25)) * k); if (RM) { o.a = clamp(u.t * 3, 0, 1); } o.face = u.spot.x > 0 ? -1 : 1; knight(c, G.S[u.s], k, o); });
+    drawLayer(c, CA.front, Z);
+    if (men.length) { [-1, 1].forEach(function (d) { drawBanner(c, army(G.keys[G.win]), Z.x + (d * (CA.hw + 14) - 10) * Z.s, Z.y - 68 * Z.s, 20 * Z.s, 38 * Z.s, RM ? 0 : Math.sin(now * 3 + d) * 2); }); }
   }
 
   function star(c, x, y, r) { burst(c, x, y, r, 5, 0.45, GOLD); }
+  // Running home, and getting smaller as he nears the gate.
+  function runner(c, u) {
+    var k = clamp(u.t / u.d, 0, 1), q, o, K; if (!u.path) { return; }
+    q = along(u, RM ? 0 : k); K = G.K + (Math.min(G.K, CA.sc * 23) - G.K) * k * k;
+    o = { x: q.x, y: q.y, face: Math.abs(q.f) > 1 ? (q.f > 0 ? 1 : -1) : u.face, eyes: 2, arm: -0.1 };
+    if (RM) { o.a = 1 - k; } else if (u.t > 0) { o.legs = Math.sin(u.t * 19) * 0.6; o.lift = Math.abs(Math.sin(u.t * 19)) * 0.06; o.lean = 0.1; }
+    knight(c, G.S[u.s], RM ? G.K : K, o);
+  }
   function drawFieldScene(now) {
     var c = cx, K = G.K, i, u, us, k, w, h, x, y, f, hb;
-    c.drawImage(bg, 0, 0, W, H);
+    c.drawImage(bg, 0, 0, W, H); party(c, now);
     if (G.st === 'choose' || G.st === 'cheer') { captain(0, now); captain(1, now); return; }
-    us = G.units.filter(function (v) { return v.st !== 'hide' && v.st !== 'spar'; }).concat(G.dust).sort(function (a, b) { return a.y - b.y; });
-    for (i = 0; i < us.length; i++) { if (us[i].puff) { drawPuff(c, us[i]); } else { knight(c, G.S[us[i].s], K, pose(us[i], now)); } }
+    us = G.units.filter(function (v) { return v.st !== 'hide' && v.st !== 'spar' && v.st !== 'top'; }).concat(G.dust).sort(function (a, b) { return a.y - b.y; });
+    for (i = 0; i < us.length; i++) { if (us[i].puff) { drawPuff(c, us[i]); } else if (us[i].st === 'run') { runner(c, us[i]); } else { knight(c, G.S[us[i].s], K, pose(us[i], now)); } }
     if (!RM) {
       for (i = 0; i < us.length; i++) {
         u = us[i]; if (u.st !== 'down' || u.t > 1.8) { continue; }
         for (k = 0; k < 3; k++) { f = now * 5 + k * 2.1; star(c, u.x - u.face * K * 0.6 + Math.cos(f) * K * 0.17, u.y - K * 0.6 + Math.sin(f) * K * 0.06, K * 0.055); }
       }
-      G.bits.forEach(function (b) { star(c, b.x, b.y, K * 0.07); });
+      G.bits.forEach(function (b) { c.globalAlpha = clamp((1 - b.t / b.d) * 2, 0, 1); burst(c, b.x, b.y, b.r, 5, 0.45, b.c); }); c.globalAlpha = 1;
     }
-    drawCloud(c, now); plaque(0); plaque(1);
-    if (G.st === 'tell' || (G.st === 'win' && G.t < 0.35)) { tellSum(0); tellSum(1); }
-    if (G.fly) {
-      f = G.fly.t; h = Math.min(H * 0.46, W * 0.62); w = h * 0.68; x = W / 2; y = H * 0.24; k = 1;
+    drawCloud(c, now);
+    if (G.st === 'tell' || G.st === 'win') { lostSign(c); wonCloth(c); } else { plaque(0); plaque(1); }
+    if (G.fly && G.fly.t > 0) {
+      f = G.fly.t; h = Math.min(H * 0.42, W * 0.5); w = h * 0.68; x = W / 2; y = H * 0.5; k = 1;
       hb = $('hallB').getBoundingClientRect(); c.save();
-      if (RM) { c.globalAlpha = clamp(Math.min(f * 2, (2.5 - f) * 2), 0, 1); }
+      if (RM) { c.globalAlpha = clamp(Math.min(f * 2, (2 - f) * 2), 0, 1); }
       else if (f < 0.45) { k = ease(f / 0.45); }
-      else if (f > 1.7) { i = ease((f - 1.7) / 0.8); k = 1 - i * 0.9; x += (hb.left + 27 - x) * i; y += (hb.top + 10 - y) * i; }
+      else if (f > 1.2) { i = ease((f - 1.2) / 0.8); k = 1 - i * 0.9; x += (hb.left + 27 - x) * i; y += (hb.top + 10 - y) * i; }
       drawBanner(c, army(G.fly.key), x - w * k / 2, y, w * k, h * k, RM ? 0 : Math.sin(now * 4) * 8 * k); c.restore();
     }
   }
