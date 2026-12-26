@@ -183,6 +183,28 @@ and banners change. Banners hang twelve to a hall. All drawn on a canvas from
 stamped parts, so 160 knights stay smooth. Every sound is synthesised, with no
 speech. `window.__knight` (battle, choose, run, hall, maker) is for testing.
 
+Corner Café (`games/corner-cafe/`) is money for Key Stage 1: an animal asks for
+two or three things, the child types the total on a till, says whether the
+coins are too few, just right or too many, and gives change from the drawer
+(any correct mix). Then she fetches the plain items from a shelf and makes one
+thing from the order in three or four steps. `SETS` holds the sums; pounds and
+pence are never in the same sum, because KS1 keeps them apart, and pounds are
+the same numbers with a different sign. Overpaying is always believable: no
+coin is handed over that wasn't needed. Coins are drawn at their real relative
+sizes (`MM`). Six levels move by themselves: a customer with no slips adds one,
+one slip leaves it, two or more take one off, and two points make a level. Help
+comes by getting things wrong: prices turn into tens and ones (tapping a price
+does this too), then the total is counted through; coins are counted against a
+bar; after two misses at change the next useful coin glows. Every fourth
+customer fills the jar and the child picks one of three things for the shop
+(`DECOR`, or a new thing to make), then wallpapers for ever. `got` is saved by
+key, but `wall` is a position in `WALLS`, so only add to the end of that list. To add
+something to make, give `MAKE` its steps and one `draw(q, m)` that paints any
+moment from how far through each step it is, a picture in `ART`, and a place in
+`MENU1`. The level and pence-or-pounds settings are kept per player in
+`corner-cafe-cfg`. All SVG; every sound is synthesised, with no speech.
+`window.__cafe` (run, solve, makeBill, make, gift) is for testing.
+
 ## Maps
 
 Hoot's Postcards carries its own world: Natural Earth's 1:110m countries
@@ -219,7 +241,7 @@ from `games/post-a-letter/post-a-letter.html` (it sits just before
 
 Players: games that keep one child's progress apart from another's (Chess
 Quest, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to Rome,
-Pip and the Hurry-Wind, Sunbeam Sett, Knight Fight) have named players. A child
+Pip and the Hurry-Wind, Sunbeam Sett, Knight Fight, Corner Café) have named players. A child
 may add themselves from the picker (the + tile) without the gate; rename,
 delete, "open everything" and "start again" are parent-only, per player, in
 the panel's Players section. The picker shows only with two or more players
@@ -243,7 +265,7 @@ The parent panel's Christmas row (Auto, On, Off) forces it either way.
 
 Applied so far to Chess Quest, Dictionary, Numberbots, Post a Letter,
 Post a Number, Recorder Garden 1 and 2, Hoot's Postcards, Juno's Road to
-Rome, All Walks of Life, Pip and the Hurry-Wind, Sunbeam Sett, Criss Cross, Ambulance Man and Knight Fight. The others have no parent controls yet; add
+Rome, All Walks of Life, Pip and the Hurry-Wind, Sunbeam Sett, Criss Cross, Ambulance Man, Knight Fight and Corner Café. The others have no parent controls yet; add
 the gate when one needs them.
 
 ## Hosting
